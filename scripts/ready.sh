@@ -67,10 +67,20 @@ if pmset -g custom 2>/dev/null | grep -qE '^ sleep +0$' && pmset -g 2>/dev/null 
 elif ask "Never sleep while plugged in, and start again after a power cut? (asks for your Mac password)"; then
   dry sudo pmset -c sleep 0 disksleep 0 autorestart 1 && say "$OK Done. The screen can still turn off."
 else say "Skipped. Blip stops working while the Mac sleeps."; fi
+# After a power cut the Mac turns back on, but Blip only runs once someone is logged in.
+if [[ "$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null)" == "$USER" ]]; then
+  say "$OK It logs in by itself after a restart, so Blip comes back on its own."
+elif fdesetup status 2>/dev/null | grep -q "On"; then
+  say "FileVault (your disk's lock) is on, so after a restart the Mac waits for your password before Blip can start."
+  say "That's the safe choice. After a power cut, just log in once and Blip starts by itself."
+elif ask "Log in by itself after a restart, so Blip comes back on its own? (asks for your Mac password)"; then
+  dry sudo sysadminctl -autologin set -userName "$USER" -password - && say "$OK Done. After a power cut, Blip comes back without you."
+else say "Skipped. After a restart, log in once and Blip starts by itself."; fi
 
 # ---------------------------------------------------------------- 6 and 7. macOS permissions
 step 6 "Allow Calendar, Reminders, Contacts and Mail"
-say "Mail opens once so macOS can ask about it. Several ${B}Allow${R} popups will appear: click Allow on each."
+say "Mail opens once so macOS can ask about it. Four popups appear: ${B}Calendars${R}, ${B}Reminders${R}, ${B}Contacts${R},"
+say "and \"node wants to control ${B}Mail${R}\". Click ${B}Allow${R} on each one."
 dry open -ga Mail
 sleep 2
 pause "Ready for the popups?"
@@ -83,6 +93,8 @@ pane Privacy_ScreenCapture
 pause "Screen & System Audio Recording: node on?"
 pane Privacy_Accessibility
 pause "Accessibility: node on?"
+say "${D}If macOS showed \"Background Items Added\", leave node turned on in Login Items & Extensions: that's"
+say "what starts Blip after a restart.${R}"
 say "Restarting Blip so it picks these up…"
 restart_blip
 for try in 1 2 3; do
@@ -98,8 +110,7 @@ done
 # ---------------------------------------------------------------- 8. logins
 step 8 "Sign in to your sites"
 say "Bots use their own Chrome profile. Sign in once to what they'll use (Gmail, Google Calendar, X, your work"
-say "tools…) so they never hit a login page later. ${D}Using your own Chrome through the Playwright Extension"
-say "instead? Install the extension in Chrome now and skip this.${R}"
+say "tools…) so they never hit a login page later."
 if ask "Open Blip's Chrome to sign in?"; then
   dry open -na "Google Chrome" --args --user-data-dir="$DATA/data/browser-profile" --no-first-run "https://accounts.google.com"
   pause "Sign in, then close that Chrome window."

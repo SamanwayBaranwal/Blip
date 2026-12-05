@@ -25,8 +25,12 @@ Ten steps, about 15 minutes, done **once**. You give Blip everything it needs fr
 
 **Before you install (5 minutes)**
 
-1. **Get a Mac that stays on.** A Mac mini or an old MacBook, plugged in.
-2. **Install the basics:** [Google Chrome](https://www.google.com/chrome/), [Homebrew](https://brew.sh), and Apple's developer tools (`xcode-select --install`).
+1. **Get a Mac that stays on.** A Mac mini or an old MacBook, plugged in. Bought a Mac mini for OpenClaw? Blip installs on the same one, in its own folder, next to it. No screen on it? Do the setup through Screen Sharing from another Mac.
+2. **Install the basics:** [Google Chrome](https://www.google.com/chrome/), then [Homebrew](https://brew.sh). Homebrew also installs Apple's free developer tools, so it takes a while and needs about 10 GB free; plan for about 20 GB free in total.
+
+   ```bash
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+   ```
 3. **Run the install line.** It installs everything else (Node.js, ffmpeg, speech-to-text, the Cloudflare tunnel), starts Blip in `~/Blip`, and starts the walkthrough for steps 4 to 10.
 
    ```bash
@@ -36,12 +40,45 @@ Ten steps, about 15 minutes, done **once**. You give Blip everything it needs fr
 **The walkthrough (10 minutes, in the same Terminal window)**
 
 4. **Connect Claude.** Sign in to [Claude Code](https://claude.com/claude-code) once (the walkthrough installs it if needed), or add an Anthropic API key in the app.
-5. **Keep the Mac awake.** One yes, and your Mac password: the Mac never sleeps while plugged in, and it starts again by itself after a power cut.
-6. **Allow Calendar, Reminders, Contacts and Mail.** A few **Allow** popups appear at once: click Allow on each. Mail opens once so it can be allowed too.
-7. **Allow the screen and the mouse.** Two System Settings panes open. Turn on **node** in **Screen & System Audio Recording** and in **Accessibility**. Blip restarts and checks every permission, with a fix for anything that's missing.
-8. **Sign in to your sites.** A Chrome window opens with Blip's own browser. Sign in once to what your bots will use (Gmail, Google Calendar, X, your work tools), so they never hit a login page later. If you use your own Chrome through the Playwright Extension instead, install the extension now.
+5. **Keep the Mac awake.** One yes, and your Mac password: the Mac never sleeps while plugged in, and it turns back on by itself after a power cut. If FileVault is off, it can also log in by itself, so Blip comes back without you. With FileVault on, log in once after a power cut.
+6. **Allow Calendar, Reminders, Contacts and Mail.** Mail opens once, then four popups appear: **Calendars**, **Reminders**, **Contacts**, and "**node** wants to control **Mail**". Click **Allow** on each one.
+7. **Allow the screen and the mouse.** Two System Settings panes open. Turn on **node** in **Screen & System Audio Recording** and in **Accessibility** (on newer macOS this pane may be called **Device Control and Data Access**). Not in the list? Click **+**, press **Cmd+Shift+G**, paste the path the walkthrough shows, and click **Open**. Blip restarts and checks every permission, with a fix for anything that's missing.
+8. **Sign in to your sites.** A Chrome window opens with Blip's own browser. Sign in once to what your bots will use (Gmail, Google Calendar, X, your work tools), so they never hit a login page later, then close the window.
 9. **Put Blip on your phone.** Choose your link: Cloudflare (no account) or Tailscale (a link that never changes). Scan the QR code, add Blip to your Home Screen (iPhone: *Share → Add to Home Screen*), open it, and allow notifications.
 10. **Choose full access.** Your bots then work without approval cards. Payments, protected files and your own "Ask first" rules still ask: that's the safety net.
+
+### Every permission, in one place
+
+| Where | What to do | What it's for |
+|---|---|---|
+| Popup: **Calendars** | Allow | Read your day, add events |
+| Popup: **Reminders** | Allow | Read and add reminders |
+| Popup: **Contacts** | Allow | Look people up |
+| Popup: "**node** wants to control **Mail**" | Allow | Read new mail (only while Mail is open) |
+| Popup: "find devices on your **local network**" | Allow | Only appears if your phone uses the home Wi-Fi link |
+| System Settings → Privacy & Security → **Screen & System Audio Recording** | Turn on **node** | See the screen, remote control, teach by showing |
+| System Settings → Privacy & Security → **Accessibility** | Turn on **node** | Move the mouse and type for you |
+| System Settings → General → **Login Items & Extensions** | Keep **node** on (macOS says "Background Items Added") | Blip starts by itself after a restart |
+| System Settings → General → **Login Items** | Add **Mail** (optional) | Mail stays open, so Blip can read it after a restart |
+| Phone: **Notifications** | Allow, after adding Blip to the Home Screen | Approval cards and results reach you |
+
+Clicked **Don't Allow** by mistake? Turn it on in System Settings → Privacy & Security (Calendars, Reminders, Contacts or Automation), then in Blip open **Settings → This Mac → Check Mac access**. It tests each one for real and tells you exactly what's still missing.
+
+### Approval cards
+
+When a bot wants to do something that matters, it shows a card in the chat and on your phone, and waits.
+
+- **Your choices:** **Allow once**, **Allow for this task**, **Always allow for this bot**, or **Deny**. On Android and in desktop browsers you can answer right on the notification; on iPhone, tap it and answer in the app.
+- **By default**, sending, paying, deleting, booking and accepting always ask. Everything else is checked by Auto Review.
+- **With full access** (step 10), most cards go away. These always ask, whatever you choose:
+  - payments
+  - protected files (keys, `.env`, `~/.ssh`, Blip's own data and code)
+  - your own **Ask first** rules (Settings → Rules)
+  - using a saved password ("Use your secret …")
+  - email from Blip's own mailbox (always a draft you can edit first)
+  - Like, Repost, Follow or Reply on X
+- **Clicks and typing in the browser or on the Mac** are never "Always allow", only "Allow for this task", so a standing approval can never leak something later.
+- A card nobody answers reminds you after 10 and 60 minutes, so nothing stalls quietly.
 
 That's it. Run `~/Blip/blip.sh ready` again any time to re-check everything (finished steps are skipped), and run the install line again to update Blip. Every detail is in [Set up on a new Mac](docs/GUIDE.md#set-up-on-a-new-mac). Optional extras in the app: give Blip [its own email](docs/GUIDE.md), and add your email in **Set up** so a new Cloudflare link always reaches you.
 
