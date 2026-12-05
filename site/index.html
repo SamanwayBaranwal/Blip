@@ -205,6 +205,7 @@
   .mini { position: relative; width: 280px; height: 92px; border-radius: 26px; background: #e9e8e4; border: 1px solid #d6d4cd; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.8), inset 0 -6px 12px rgba(20, 20, 19, 0.06); margin-top: 120px; transition: transform 0.6s var(--spring); }
   .mini::after { content: ""; position: absolute; left: 22px; right: 22px; top: 10px; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.9); }
   .mini .led { position: absolute; right: 26px; bottom: 22px; width: 7px; height: 7px; border-radius: 50%; background: #d6d4cd; transition: background 0.4s, box-shadow 0.4s; }
+  .mini .apple { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -54%); fill: #cfcdc6; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.9)) drop-shadow(0 -1px 0 rgba(20, 20, 19, 0.06)); }
   .mini .port { position: absolute; left: 26px; bottom: 22px; width: 10px; height: 4px; border-radius: 2px; background: #cfcdc6; box-shadow: 16px 0 0 #cfcdc6; }
   .mini-art.in .led { background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18), 0 0 14px rgba(34, 197, 94, 0.7); animation: breathe 2.4s ease-in-out 1.4s infinite; }
   @keyframes breathe { 50% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0.08), 0 0 20px rgba(34, 197, 94, 0.9); } }
@@ -459,12 +460,12 @@
         <div class="mini-shadow"></div>
         <svg class="mini-blip" viewBox="40 20 140 170"><use href="#blip" /></svg>
         <div class="mini-say">I'll take it from here.</div>
-        <div class="mini"><span class="port"></span><span class="led"></span></div>
+        <div class="mini"><svg class="apple" viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3.1-1.5Z"/></svg><span class="port"></span><span class="led"></span></div>
       </div>
       <div>
         <div class="eyebrow">Got a Mac mini?</div>
         <h2>Bought a Mac mini for OpenClaw? Give it a new job.</h2>
-        <p class="sub">Blip runs on the same Mac mini. Install it in one line and that little box becomes an agent you actually use every day, from your phone.</p>
+        <p class="sub">Blip runs on the same Mac mini. Download it, drag it into Applications, and that little box becomes an agent you actually use every day, from your phone.</p>
         <ul class="mini-list">
           <li>A real app on your phone, with notifications, Face ID lock and voice</li>
           <li>A team of bots that split the work, and show you every step</li>
