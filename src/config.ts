@@ -4,13 +4,22 @@ import path from "node:path";
 import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 
 export const ROOT = path.resolve(import.meta.dirname, "..");
-// Settings, data, the workspace and logs live here. Normally the install folder; tests point it at a
-// temporary folder (BLIP_DATA_ROOT) so they never touch real chats, memory or the browser profile.
-export const DATA_ROOT = process.env.BLIP_DATA_ROOT ? path.resolve(process.env.BLIP_DATA_ROOT) : ROOT;
+/** True when Blip runs from the self-contained Blip.app (its code is read-only inside the app). */
+export const IN_APP_BUNDLE = /\.app\/Contents\/Resources\//.test(ROOT + path.sep);
+// Settings, data, the workspace and logs live here. A source install keeps them in its own folder; Blip.app keeps
+// them where Mac apps keep their data; tests point it at a temporary folder (BLIP_DATA_ROOT) so they never touch
+// real chats, memory or the browser profile.
+export const DATA_ROOT = process.env.BLIP_DATA_ROOT
+  ? path.resolve(process.env.BLIP_DATA_ROOT)
+  : IN_APP_BUNDLE ? path.join(os.homedir(), "Library", "Application Support", "Blip") : ROOT;
 const ENV_FILE = path.join(DATA_ROOT, ".env");
 
 if (!fs.existsSync(ENV_FILE)) {
-  throw new Error(`Missing ${ENV_FILE}. Copy .env.example to .env and fill it in.`);
+  // First start: begin from the defaults (nothing in them is secret; the Claude key can be added in the app).
+  const example = path.join(ROOT, ".env.example");
+  if (!fs.existsSync(example)) throw new Error(`Missing ${ENV_FILE}. Copy .env.example to .env and fill it in.`);
+  fs.mkdirSync(DATA_ROOT, { recursive: true });
+  fs.writeFileSync(ENV_FILE, fs.readFileSync(example, "utf8"), { mode: 0o600 });
 }
 process.loadEnvFile(ENV_FILE);
 

@@ -4,12 +4,12 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { slug } from "./bots.js";
 import { config } from "./config.js";
+import { browserExecutable } from "./browser.js";
 
 // Pages: bots write Markdown, Blip turns it into a clean document or a 16:9 slide deck (HTML that opens in the
 // app, plus a PDF). Monochrome, Geist, no scripts: the same look as Blip, and safe to open.
 
 const run = promisify(execFile);
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 let fontCss: string | undefined;
 
 function fonts() {
@@ -167,7 +167,8 @@ export async function createPage(title: string, markdown: string, kind: PageKind
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${fonts()}${kind === "deck" ? DECK_CSS : DOC_CSS}</style></head><body>${body}</body></html>`;
   fs.writeFileSync(`${base}.html`, html);
   let pdf: string | undefined;
-  if (fs.existsSync(CHROME)) {
+  const CHROME = browserExecutable();
+  if (CHROME) {
     const profile = path.join(config.dataDir, "pdf-profile"); // its own, so it never fights the bots' browser
     try {
       await run(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${profile}`, "--no-pdf-header-footer", `--print-to-pdf=${base}.pdf`, `file://${base}.html`], { timeout: 90_000 });

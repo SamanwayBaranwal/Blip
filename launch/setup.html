@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Set up Blip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400;500;600&display=block" rel="stylesheet" />
+<style>
+/* The setup video: every step and every permission, drawn in code. seek(seconds) draws one frame. */
+:root { --bg: #faf9f6; --ink: #141413; --soft: #5f5d57; --faint: #a3a09a; --line: #e6e3dc; --card: #ffffff; --blue: #0a7cff; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; }
+body { font-family: Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: var(--bg); overflow: hidden; transform-origin: 0 0; color: var(--ink); }
+.mono { font-family: "Geist Mono", ui-monospace, monospace; }
+
+/* header and footer */
+#top { position: absolute; left: 96px; right: 96px; top: 52px; display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+#top svg { width: 34px; height: 40px; }
+#top .r { margin-left: auto; font-weight: 450; color: var(--faint); font-size: 21px; }
+#foot { position: absolute; left: 96px; right: 96px; bottom: 54px; display: flex; gap: 10px; }
+#foot .seg { flex: 1; }
+#foot .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+#foot .bar i { display: block; height: 100%; width: 0; background: var(--ink); }
+#foot .n { margin-top: 10px; font-size: 16px; font-weight: 500; color: var(--faint); }
+#foot .seg.now .n { color: var(--ink); }
+
+/* captions, left */
+#cap { position: absolute; left: 96px; top: 190px; width: 640px; }
+.cp { position: absolute; left: 0; top: 0; width: 640px; display: none; }
+.kick { font-size: 20px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin-bottom: 22px; }
+.ttl { font-size: 66px; line-height: 1.04; font-weight: 640; letter-spacing: -0.035em; margin-bottom: 28px; }
+.bdy { font-size: 30px; line-height: 1.42; color: var(--soft); letter-spacing: -0.005em; }
+.bdy b, .pts b, .tip b { color: var(--ink); font-weight: 600; }
+.pts { margin-top: 26px; display: flex; flex-direction: column; gap: 14px; }
+.pt { display: flex; align-items: flex-start; gap: 14px; font-size: 26px; line-height: 1.3; color: var(--soft); }
+.pt .ck { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); margin-top: 1px; display: grid; place-items: center; }
+.pt .ck svg { width: 18px; height: 18px; stroke: #fff; stroke-width: 3; fill: none; opacity: 0; }
+.pt.done .ck { background: var(--ink); border-color: var(--ink); }
+.pt.done .ck svg { opacity: 1; }
+.pt.dot .ck { width: 10px; height: 10px; margin: 11px 10px 0; background: var(--ink); border: 0; }
+.tip { margin-top: 30px; padding: 20px 24px; border-radius: 18px; background: #f0eee8; font-size: 24px; line-height: 1.4; color: var(--soft); }
+.tip .h { display: block; font-size: 16px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); margin-bottom: 6px; }
+kbd { font-family: inherit; font-weight: 600; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-bottom-width: 3px; border-radius: 8px; padding: 0 8px; font-size: 0.9em; }
+code { font-family: "Geist Mono", monospace; font-size: 0.86em; color: var(--ink); background: #efede7; padding: 2px 8px; border-radius: 7px; }
+
+/* the screen, right */
+#scr { position: absolute; left: 800px; top: 150px; width: 1030px; height: 800px; }
+.sc { position: absolute; inset: 0; display: none; }
+.center { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+
+/* Mac desktop */
+.desk { position: absolute; left: 15px; top: 40px; width: 1000px; height: 690px; border-radius: 26px; background: #d9d6ce; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
+.desk .menubar { height: 34px; background: rgba(255,255,255,.55); display: flex; align-items: center; gap: 22px; padding: 0 20px; font-size: 15px; font-weight: 500; color: #222; }
+.desk .menubar .r { margin-left: auto; color: #444; }
+/* windows */
+.win { position: absolute; background: #fff; border-radius: 16px; box-shadow: 0 30px 70px rgba(30,25,15,.18), 0 0 0 1px rgba(0,0,0,.08); overflow: hidden; }
+.win .tb { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid #ececec; font-size: 15px; font-weight: 600; color: #555; position: relative; }
+.win .tb .t { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; }
+.dots i:nth-child(2) { background: #febc2e; } .dots i:nth-child(3) { background: #28c840; }
+/* terminal */
+.term { background: #1c1c1e; color: #e8e8e6; }
+.term .tb { background: #2a2a2c; border-bottom-color: #111; color: #aaa; }
+.term .body { padding: 20px 24px; font-family: "Geist Mono", monospace; font-size: 19px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
+.term .ln { min-height: 1.55em; }
+.term .dim { color: #8b8b88; } .term .b { font-weight: 600; color: #fff; } .term .g { color: #7ee2a8; } .term .y { color: #f6c86b; }
+.term .pr { color: #8b8b88; }
+.caret { display: inline-block; width: 11px; height: 1.15em; background: #e8e8e6; vertical-align: -0.2em; margin-left: 2px; }
+.typing::after { content: ""; display: inline-block; width: 11px; height: 1.15em; background: currentColor; vertical-align: -0.2em; margin-left: 2px; }
+.prog { display: inline-block; width: 360px; height: 12px; border-radius: 6px; background: #3a3a3c; vertical-align: middle; overflow: hidden; margin-left: 8px; }
+.prog i { display: block; height: 100%; width: 0; background: #e8e8e6; }
+/* keycaps */
+.keys { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 12px; align-items: center; z-index: 30; font-size: 30px; font-weight: 600; color: var(--soft); }
+.keys kbd { font-size: 30px; padding: 10px 22px; border-radius: 14px; border-width: 2px; border-bottom-width: 5px; box-shadow: 0 10px 24px rgba(0,0,0,.08); }
+/* macOS alert */
+.alert { position: absolute; width: 380px; padding: 26px 24px 20px; border-radius: 26px; background: rgba(250,250,250,.98); box-shadow: 0 30px 80px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.08); text-align: left; z-index: 10; }
+.alert .ic { width: 64px; height: 64px; margin-bottom: 14px; }
+.alert h4 { font-size: 18px; line-height: 1.3; font-weight: 700; margin-bottom: 8px; }
+.alert p { font-size: 14px; line-height: 1.4; color: #555; margin-bottom: 18px; }
+.alert .btns { display: flex; gap: 10px; }
+.alert .btns span { flex: 1; text-align: center; padding: 9px 6px; border-radius: 12px; font-size: 15px; font-weight: 600; background: #e6e6e6; color: #222; }
+.alert .btns span.pri { background: var(--blue); color: #fff; }
+.exec { display: grid; place-items: end start; padding: 6px 7px; background: #1d1d1f; border-radius: 14px; font: 600 13px "Geist Mono", monospace; color: #34c759; }
+/* System Settings */
+.sys { left: 40px; top: 70px; width: 920px; height: 590px; display: flex; }
+.sys .side { width: 250px; background: #f2f1ef; border-right: 1px solid #e4e2de; padding: 54px 12px 12px; font-size: 15px; }
+.sys .side .it { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; color: #333; }
+.sys .side .it i { width: 22px; height: 22px; border-radius: 6px; background: #8e8e93; }
+.sys .side .it.sel { background: var(--blue); color: #fff; }
+.sys .side .it.sel i { background: rgba(255,255,255,.9); }
+.sys .side .srch { height: 30px; border-radius: 8px; background: #e5e4e1; margin: 0 6px 14px; padding: 5px 12px; color: #999; font-size: 14px; }
+.sys .main { flex: 1; padding: 22px 30px; }
+.sys .main .hd { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 700; margin-bottom: 18px; }
+.sys .main .hd .bk { color: #999; font-weight: 500; }
+.sys .main .ds { font-size: 14px; color: #666; line-height: 1.45; margin-bottom: 16px; }
+.sys .box { border-radius: 12px; background: #f6f5f3; border: 1px solid #e8e6e2; }
+.sys .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e8e6e2; font-size: 15px; font-weight: 500; }
+.sys .row:last-child { border-bottom: 0; }
+.sys .row .exec { width: 34px; height: 34px; border-radius: 8px; font-size: 7px; padding: 3px 4px; }
+.sys .row .ap { width: 34px; height: 34px; border-radius: 8px; background: #ddd; }
+.sys .row .tg { margin-left: auto; }
+.sys .sub { font-size: 13px; font-weight: 600; color: #888; margin: 18px 4px 8px; }
+.sys .plus { padding: 8px 14px; font-size: 18px; color: #777; }
+.tg { position: relative; width: 50px; height: 30px; border-radius: 15px; background: #dedcd8; --p: 0; }
+.tg b { position: absolute; inset: 0; border-radius: 15px; background: var(--blue); opacity: var(--p); }
+.tg i { position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); translate: calc(var(--p) * 20px) 0; }
+.ring { position: absolute; inset: -8px; border-radius: 22px; border: 3px solid var(--ink); }
+.sheet { position: absolute; left: 50%; top: 120px; translate: -50% 0; z-index: 12; }
+.pw { margin: 4px 0 16px; height: 36px; border-radius: 9px; border: 1.5px solid #ccc; background: #fff; padding: 6px 12px; font-size: 20px; letter-spacing: 3px; color: #222; }
+/* notification banner (Mac) */
+.note { position: absolute; right: 18px; top: 48px; width: 400px; padding: 14px 16px; border-radius: 20px; background: rgba(248,248,248,.98); box-shadow: 0 16px 40px rgba(0,0,0,.2); display: flex; gap: 12px; font-size: 14px; line-height: 1.35; z-index: 10; }
+.note .exec { flex: none; width: 40px; height: 40px; border-radius: 10px; font-size: 8px; padding: 3px 4px; }
+.note b { display: block; font-size: 15px; margin-bottom: 2px; }
+/* browser */
+.brw .tabs { height: 44px; background: #ecebe8; display: flex; align-items: end; gap: 4px; padding: 0 14px; }
+.brw .tab { height: 34px; padding: 8px 16px; border-radius: 10px 10px 0 0; font-size: 14px; color: #555; background: #e0dfdb; display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.brw .tab.on { background: #fff; color: #222; }
+.brw .tab .ok { width: 16px; height: 16px; border-radius: 50%; background: #1e9e55; display: grid; place-items: center; }
+.brw .tab .ok svg { width: 11px; stroke: #fff; stroke-width: 3.5; fill: none; }
+.brw .omni { margin: 10px 16px; height: 38px; border-radius: 19px; background: #f1f0ed; padding: 8px 18px; font-size: 16px; color: #333; }
+.brw .page { padding: 40px; }
+.btn { display: inline-block; padding: 14px 28px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 18px; font-weight: 600; }
+.btn.blue { background: var(--blue); }
+.field { width: 380px; height: 52px; border-radius: 10px; border: 1.5px solid #ccc; padding: 12px 16px; font-size: 19px; color: #222; margin: 6px 0 22px; }
+/* phone */
+.phone { position: absolute; width: 400px; height: 830px; border-radius: 64px; background: #0b0b0b; padding: 13px; box-shadow: 0 40px 90px rgba(20,15,5,.25), 0 0 0 2px #2b2b2b inset; }
+.phone .scr { position: relative; width: 100%; height: 100%; border-radius: 52px; overflow: hidden; background: #000; color: #fff; }
+.phone .isl { position: absolute; left: 50%; top: 12px; translate: -50% 0; width: 118px; height: 34px; border-radius: 20px; background: #000; z-index: 40; }
+.phone .sb { position: absolute; left: 0; right: 0; top: 16px; padding: 0 34px; display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; z-index: 39; }
+.layer { position: absolute; inset: 0; }
+/* Blip app inside the phone (the real app's look: black, white, gray pills) */
+.app { background: #000; color: #f2f2f2; }
+.app .ah { position: absolute; left: 0; right: 0; top: 54px; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid #1c1c1c; font-size: 18px; font-weight: 600; }
+.app .ah svg { width: 26px; height: 30px; }
+.app .ah .st { margin-left: auto; font-size: 13px; color: #8a8a8a; font-weight: 500; }
+.app .msgs { position: absolute; left: 0; right: 0; top: 124px; bottom: 96px; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; justify-content: flex-end; }
+.app .me { align-self: flex-end; max-width: 78%; background: #262626; border-radius: 20px; padding: 10px 16px; font-size: 16px; line-height: 1.35; }
+.app .bot { font-size: 16px; line-height: 1.45; color: #ededed; max-width: 92%; }
+.app .bot .who { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #8a8a8a; font-weight: 600; margin-bottom: 4px; }
+.app .bot .who svg { width: 16px; height: 19px; }
+.app .comp { position: absolute; left: 14px; right: 14px; bottom: 30px; height: 52px; border-radius: 26px; background: #161616; border: 1px solid #2a2a2a; padding: 14px 20px; font-size: 16px; color: #777; }
+.app .comp .tx { color: #f2f2f2; }
+.app .comp .send { position: absolute; right: 7px; top: 7px; width: 36px; height: 36px; border-radius: 50%; background: #f2f2f2; }
+.card { border: 1px solid #2c2c2c; background: #111; border-radius: 20px; padding: 16px; }
+.card .lb { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: #f5b94a; margin-bottom: 8px; }
+.card .lb i { width: 8px; height: 8px; border-radius: 50%; background: #f5b94a; }
+.card h5 { font-size: 18px; font-weight: 650; margin-bottom: 6px; }
+.card .dt { font-size: 14.5px; color: #a8a8a8; line-height: 1.45; margin-bottom: 14px; }
+.card .cb { display: flex; flex-wrap: wrap; gap: 8px; }
+.card .cb span { padding: 9px 14px; border-radius: 999px; font-size: 14.5px; font-weight: 600; border: 1px solid #3a3a3a; color: #eee; }
+.card .cb span.pri { background: #f2f2f2; color: #000; border-color: #f2f2f2; }
+.card .res { font-size: 14.5px; color: #a8a8a8; display: flex; gap: 8px; align-items: center; }
+.shimmer { color: #9a9a9a; font-size: 15px; }
+/* iOS bits */
+.ios-alert { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 290px; border-radius: 26px; background: rgba(240,240,242,.97); color: #111; text-align: center; padding: 22px 18px 14px; z-index: 30; }
+.ios-alert h6 { font-size: 17px; font-weight: 650; line-height: 1.3; margin-bottom: 6px; }
+.ios-alert p { font-size: 13.5px; color: #444; line-height: 1.35; margin-bottom: 16px; }
+.ios-alert .bb { display: flex; gap: 8px; }
+.ios-alert .bb span { flex: 1; padding: 11px 0; border-radius: 999px; background: #dcdce0; font-size: 16px; font-weight: 600; }
+.ios-alert .bb span.pri { background: var(--blue); color: #fff; }
+.dim-bg { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 25; }
+.safari-bar { position: absolute; left: 12px; right: 12px; bottom: 26px; height: 54px; border-radius: 27px; background: rgba(40,40,42,.96); display: flex; align-items: center; padding: 0 18px; gap: 14px; font-size: 15px; color: #ddd; z-index: 20; }
+.safari-bar .u { flex: 1; text-align: center; }
+.share-ic { width: 26px; height: 26px; stroke: #4aa3ff; stroke-width: 2; fill: none; }
+.share-sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 470px; border-radius: 30px 30px 0 0; background: #1c1c1e; z-index: 30; padding: 22px 16px; }
+.share-sheet .grp { border-radius: 14px; background: #2c2c2e; margin-top: 14px; }
+.share-sheet .ro { display: flex; justify-content: space-between; align-items: center; padding: 15px 18px; border-bottom: 1px solid #3a3a3c; font-size: 16px; }
+.share-sheet .ro:last-child { border-bottom: 0; }
+.share-sheet .ro i { width: 22px; height: 22px; border: 2px solid #ddd; border-radius: 6px; }
+.home { background: #2c3a46; }
+.home .grid { position: absolute; left: 26px; right: 26px; top: 90px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px 18px; }
+.home .ico { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #fff; }
+.home .ico i { width: 62px; height: 62px; border-radius: 16px; background: rgba(255,255,255,.22); display: grid; place-items: center; }
+.blipico { background: #000 !important; }
+.blipico svg { width: 36px; height: 42px; }
+.cam { background: #3b3a36; }
+.cam .vf { position: absolute; left: 50%; top: 44%; translate: -50% -50%; width: 240px; height: 240px; }
+.cam .vf .cn { position: absolute; width: 50px; height: 50px; border: 5px solid #ffd60a; }
+.ios-banner { position: absolute; left: 12px; right: 12px; top: 58px; border-radius: 22px; background: rgba(245,245,247,.97); color: #111; padding: 13px 16px; display: flex; gap: 12px; align-items: center; z-index: 35; font-size: 14px; line-height: 1.3; }
+.ios-banner .bi { flex: none; width: 38px; height: 38px; border-radius: 10px; background: #000; display: grid; place-items: center; }
+.ios-banner .bi svg { width: 22px; height: 26px; }
+.ios-banner b { display: block; font-size: 14.5px; }
+.touch { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,.55); border: 3px solid rgba(20,20,19,.75); z-index: 60; pointer-events: none; }
+/* mouse pointer */
+#cur { position: absolute; left: 0; top: 0; width: 34px; height: 46px; z-index: 90; pointer-events: none; }
+#ring { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 3px solid var(--ink); z-index: 89; pointer-events: none; opacity: 0; }
+#touch { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(255,255,255,.5); border: 3px solid rgba(20,20,19,.8); z-index: 90; pointer-events: none; opacity: 0; }
+/* intro and outro */
+.full { position: absolute; inset: 0; display: none; text-align: center; }
+.full .mascot { position: absolute; left: 50%; top: 250px; translate: -50% 0; width: 250px; height: 300px; }
+.full h1 { position: absolute; left: 0; right: 0; top: 590px; font-size: 104px; font-weight: 680; letter-spacing: -0.045em; }
+.full p { position: absolute; left: 0; right: 0; top: 730px; font-size: 34px; color: var(--soft); }
+.full .url { position: absolute; left: 0; right: 0; top: 820px; font-size: 26px; color: var(--faint); font-weight: 500; }
+.chk-list .ln { display: flex; gap: 14px; }
+.list-cards { position: absolute; left: 110px; top: 70px; width: 800px; display: flex; flex-direction: column; gap: 16px; }
+.lc { display: flex; align-items: center; gap: 22px; padding: 22px 26px; border-radius: 22px; background: #fff; border: 1px solid var(--line); font-size: 27px; font-weight: 560; letter-spacing: -0.01em; }
+.lc .ic { width: 58px; height: 58px; border-radius: 16px; background: #f0eee8; display: grid; place-items: center; }
+.lc .ic svg { width: 32px; height: 32px; stroke: var(--ink); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.lc small { display: block; font-size: 19px; font-weight: 450; color: var(--faint); margin-top: 3px; }
+.lc .ok { margin-left: auto; width: 38px; height: 38px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+.lc .ok svg { width: 22px; height: 22px; stroke: #fff; stroke-width: 3; fill: none; }
+.spot { position: absolute; left: 50%; top: 150px; translate: -50% 0; width: 620px; border-radius: 22px; background: rgba(246,246,246,.97); box-shadow: 0 30px 70px rgba(0,0,0,.22); overflow: hidden; z-index: 10; }
+.spot .in { padding: 18px 24px; font-size: 26px; color: #222; display: flex; gap: 14px; align-items: center; }
+.spot .in .ph { color: #aaa; }
+.spot .res { border-top: 1px solid #e3e3e3; padding: 12px; }
+.spot .res .r { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 12px; background: var(--blue); color: #fff; font-size: 19px; font-weight: 600; }
+.termico { width: 36px; height: 36px; border-radius: 9px; background: #1c1c1e; border: 1px solid #555; color: #ddd; font: 600 14px "Geist Mono", monospace; display: grid; place-items: center; }
+.dmg { left: 150px; top: 200px; width: 700px; height: 330px; }
+.dmg .area { position: relative; height: 286px; }
+.appicon { position: absolute; width: 120px; text-align: center; font-size: 15px; font-weight: 500; color: #333; }
+.appicon i { display: block; width: 104px; height: 104px; margin: 0 auto 8px; border-radius: 50%; }
+.qr { width: 250px; height: 250px; background: #fff; padding: 12px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="blip">
+      <path d="M62 34 L62 158 L94 128 L114 172 L136 162 L116 120 L158 120 Z" fill="currentColor" stroke="currentColor" stroke-width="18" stroke-linejoin="round" />
+      <g class="eyes"><ellipse cx="84.5" cy="98" rx="5.6" ry="7.4" fill="var(--eye, #fff)" /><ellipse cx="109.5" cy="98" rx="5.6" ry="7.4" fill="var(--eye, #fff)" /></g>
+      <ellipse cx="73.9" cy="109.4" rx="6.5" ry="4" fill="#ff8aa0" opacity="0.6" /><ellipse cx="120.1" cy="109.4" rx="6.5" ry="4" fill="#ff8aa0" opacity="0.6" />
+      <path d="M92 112 Q97 117 102 112" stroke="var(--eye, #fff)" stroke-width="4" fill="none" stroke-linecap="round" />
+    </g>
+    <symbol id="chk" viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+  </defs>
+</svg>
+
+<div id="stage">
+  <div id="top"><svg viewBox="40 20 140 170" style="color:#141413"><use href="#blip" /></svg>Set up Blip<span class="r">About 15 minutes · done once</span></div>
+  <div id="cap"></div>
+  <div id="scr"></div>
+  <div id="full"></div>
+  <div id="foot"></div>
+  <div id="ring"></div>
+  <div id="touch"></div>
+  <svg id="cur" viewBox="0 0 34 46"><path d="M3 2 L3 36 L11.5 28.5 L17 41 L23.5 38 L18 25.5 L29.5 25.5 Z" fill="#111" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" /></svg>
+</div>
+
+<script>
+// ------------------------------------------------------------ small helpers
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const P = (t, a, b) => clamp((t - a) / (b - a));
+const O = (x) => 1 - Math.pow(1 - x, 3);
+const E = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const BK = (x) => { const c = 1.70158, d = c + 1; return 1 + d * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const CK = '<svg viewBox="0 0 24 24"><use href="#chk" /></svg>';
+const BLIP = (color = "#141413", eye = "#fff") => `<svg viewBox="40 20 140 170" style="color:${color};--eye:${eye}"><use href="#blip" /></svg>`;
+const at = (t, a = "up", extra = "") => `data-in="${t}" data-a="${a}" ${extra}`;
+
+const win = (cls, style, title, inner, extra = "") => `<div class="win ${cls}" style="${style}" ${extra}><div class="tb"><div class="dots"><i></i><i></i><i></i></div><div class="t">${title}</div></div>${inner}</div>`;
+const term = (style, lines, extra = "", title = "Terminal") => win("term", style, title, `<div class="body">${lines.join("")}</div>`, extra);
+// a terminal line: shown at t; with type it's typed from t at cps
+const L = (t, html, cls = "") => `<div class="ln ${cls}" ${at(t, "fade", 'data-dur="0.12"')}>${html}</div>`;
+const T = (t, text, cps = 26, pre = '<span class="pr">% </span>') => `<div class="ln" ${at(t, "fade", 'data-dur="0.05"')}>${pre}<span data-type="${text.replace(/"/g, "&quot;")}" data-ts="${t + 0.25}" data-cps="${cps}"></span></div>`;
+// pasted line: all at once
+const PST = (t, text) => `<div class="ln" ${at(t, "fade", 'data-dur="0.05"')}><span class="pr">% </span><span data-paste="${t + 0.3}" data-full="${text.replace(/"/g, "&quot;")}"></span></div>`;
+const CARET = (a, b) => `<span class="caret" data-in="${a}" data-a="blink" data-out="${b}"></span>`;
+const keys = (t, t2, html) => `<div class="keys" ${at(t, "up", `data-out="${t2}" data-key="${t}"`)}>${html}</div>`;
+const kb = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join('<span>+</span>');
+const tg = (on) => `<div class="tg" ${on != null ? `data-on="${on}"` : ""}><b></b><i></i></div>`;
+const execIc = (size = 64) => `<div class="exec" style="width:${size}px;height:${size}px">exec</div>`;
+const desk = (inner, menu = "Finder&nbsp;&nbsp;&nbsp;File&nbsp;&nbsp;&nbsp;Edit&nbsp;&nbsp;&nbsp;View&nbsp;&nbsp;&nbsp;Go&nbsp;&nbsp;&nbsp;Window") => `<div class="desk"><div class="menubar"><b>${menu.split("&nbsp;")[0]}</b>${menu.slice(menu.indexOf("&nbsp;"))}<span class="r">Fri 20 Nov&nbsp;&nbsp;9:41</span></div>${inner}</div>`;
+const alertBox = (t, title, text, yes, no = "Don’t Allow", extra = "") => `<div class="alert center" ${at(t, "pop", extra)}><div class="ic">${execIc()}</div><h4>${title}</h4><p>${text}</p><div class="btns"><span>${no}</span><span class="pri">${yes}</span></div></div>`;
+const phone = (style, inner, extra = "") => `<div class="phone" style="${style}" ${extra}><div class="scr"><div class="isl"></div><div class="sb"><span>9:41</span><span>●●● ▮</span></div>${inner}</div></div>`;
+const sysWin = (side, pane, desc, body, extra = "") => win("sys", "", "", `<div class="side"><div class="srch">Search</div>${["Wi‑Fi", "Bluetooth", "Network", "General", "Appearance", "Accessibility", "Displays", "Notifications", "Privacy & Security", "Desktop & Dock"].map((n) => `<div class="it ${n === side ? "sel" : ""}"><i></i>${n}</div>`).join("")}</div><div class="main"><div class="hd"><span class="bk">‹</span>${pane}</div><div class="ds">${desc}</div>${body}</div>`, extra).replace('<div class="tb">', '<div class="tb" style="position:absolute;left:0;top:0;border:0;background:transparent;z-index:2">');
+const row = (name, toggle, ic = execIc(34)) => `<div class="row">${ic}${name}${toggle}</div>`;
+const qr = () => { // a QR-looking pattern (not a real code)
+  let seed = 42; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const n = 25, cells = [];
+  const finder = (x, y) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let on;
+    if (finder(x, y)) { const fx = x >= n - 7 ? x - (n - 7) : x, fy = y >= n - 7 ? y - (n - 7) : y; on = fx === 0 || fy === 0 || fx === 6 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4); }
+    else on = r() > 0.52;
+    if (on) cells.push(`<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`);
+  }
+  return `<svg class="qr" viewBox="0 0 ${n} ${n}" fill="#111">${cells.join("")}</svg>`;
+};
+const appHead = (st = "Online") => `<div class="ah">${BLIP("#f2f2f2", "#000")}Blip<span class="st">${st}</span></div>`;
+const ICON = {
+  mac: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+};
+
+// ------------------------------------------------------------ the scenes
+// d: seconds. step: 1-10 for the progress bar. cap: the words on the left. html: the screen on the right.
+// cur: mouse moves [time, target, click?]. tap: phone touches [time, target].
+const S = [];
+const scene = (o) => S.push(o);
+
+scene({ d: 6.2, full: `
+  <div class="mascot" data-in="0.2" data-a="pop" id="introBlip">${BLIP()}</div>
+  <h1 ${at(0.7)}>Set up Blip</h1>
+  <p ${at(1.1)}>Every step and every permission. About 15 minutes, done once.</p>` });
+
+scene({ d: 10, step: 1, kick: "Step 1 of 10", title: "Get a Mac that stays on",
+  body: "A Mac mini or an old MacBook, plugged in. Have these ready before you start:",
+  html: `<div class="list-cards">
+    ${[["mac", "A Mac, plugged in", "Apple Silicon or Intel"], ["disk", "About 20 GB free", "Apple's developer tools need most of it"], ["key", "Your Mac password", "You'll type it a few times"], ["spark", "A Claude account", "Or an Anthropic API key"], ["phone", "Your phone", "iPhone or Android"]]
+      .map(([ic, a, b], i) => `<div class="lc" ${at(1 + i * 0.85, "left")}><div class="ic"><svg viewBox="0 0 24 24">${ICON[ic]}</svg></div><div>${a}<small>${b}</small></div><div class="ok" ${at(1.5 + i * 0.85, "pop", 'data-tick="1"')}>${CK}</div></div>`).join("")}
+  </div>` });
+
+scene({ d: 9, step: 2, kick: "Step 2 of 10", title: "Install Google Chrome",
+  body: "Go to <b>google.com/chrome</b>, download it, open the file, and drag Chrome into <b>Applications</b>.",
+  html: desk(`
+    ${win("brw", "left:60px;top:60px;width:880px;height:560px", "", `<div class="omni"><span data-type="google.com/chrome" data-ts="0.7" data-cps="16"></span></div>
+      <div class="page" style="text-align:center;padding-top:110px" ${at(2.1, "fade")}><div style="font-size:42px;font-weight:650;letter-spacing:-.02em;margin-bottom:12px">Google Chrome</div><div style="font-size:19px;color:#666;margin-bottom:34px">The browser Blip uses.</div><span class="btn blue" id="dl">Download Chrome</span></div>`, `data-out="3.9" data-a="fade" data-in="0"`)}
+    ${win("dmg", "", "Google Chrome", `<div class="area"><div class="appicon" id="chromeIc" style="left:120px;top:70px"><i style="background:conic-gradient(#e94235 0 33%,#fbbc04 0 66%,#34a853 0);box-shadow:inset 0 0 0 30px transparent"></i>Google Chrome</div>
+      <div style="position:absolute;left:300px;top:100px;font-size:40px;color:#bbb">→</div>
+      <div class="appicon" id="appsIc" style="left:440px;top:70px"><i style="background:#5ea8f0;border-radius:18px"></i>Applications</div></div>`, `data-in="4.0" data-a="pop"`)}
+  `),
+  cur: [[2.9, "#dl", 1], [5.0, "#chromeIc i"], [6.6, "#appsIc i", 1]],
+  frame(t, $) { // drag the icon onto Applications
+    const ic = $("#chromeIc"), p = E(P(t, 5.1, 6.6));
+    ic.style.translate = `${p * 320}px 0`; ic.style.opacity = t > 6.8 ? 1 - P(t, 6.8, 7.1) : 1;
+    $("#appsIc i").style.scale = 1 + 0.12 * Math.sin(Math.PI * P(t, 6.4, 7.0));
+  } });
+
+scene({ d: 8, step: 2, kick: "Step 2 of 10", title: "Open Terminal",
+  body: "Press <kbd>⌘ Command</kbd> and <kbd>Space</kbd> together, type <b>Terminal</b>, then press <kbd>Return</kbd>.",
+  html: desk(`
+    <div class="spot" ${at(1.2, "pop", 'data-out="3.9"')}><div class="in"><span style="color:#888">⌕</span><span data-type="Terminal" data-ts="1.6" data-cps="9"></span></div>
+      <div class="res" ${at(2.1, "fade")}><div class="r"><div class="termico">&gt;_</div>Terminal</div></div></div>
+    ${term("left:110px;top:110px;width:780px;height:470px", [`<div class="ln"><span class="dim">Last login: Fri Nov 20 09:41</span></div><div class="ln"><span class="pr">% </span>${CARET(4.4, 99)}</div>`], `data-in="4.0" data-a="pop"`, "Terminal — zsh")}
+  `),
+  keysHtml: keys(0.5, 1.6, kb("⌘", "Space")) + keys(3.2, 4.1, kb("Return")) });
+
+scene({ d: 12.5, step: 2, kick: "Step 2 of 10", title: "Install Homebrew",
+  body: "Copy the line from <b>brew.sh</b>, paste it with <kbd>⌘ V</kbd> and press <kbd>Return</kbd>. Type your Mac password when it asks.",
+  tip: [6.4, "<span class='h'>Takes a while</span>It also installs Apple's developer tools: <b>10 to 30 minutes</b>. Your password stays invisible while you type. That's normal."],
+  html: term("left:0;top:30px;width:1030px;height:690px", [
+    PST(0.5, '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'),
+    L(2.0, '<span class="b">==&gt;</span> Checking for `sudo` access (which may request your password)...'),
+    L(2.3, `Password:${CARET(2.3, 4.0)}`),
+    L(4.1, '<span class="b">==&gt;</span> This script will install:'),
+    L(4.2, "/opt/homebrew/bin/brew", "dim"),
+    L(4.9, `Press <span class="b">RETURN</span>/<span class="b">ENTER</span> to continue or any other key to abort:${CARET(4.9, 5.9)}`),
+    L(6.1, '<span class="b">==&gt;</span> Installing Command Line Tools for Xcode'),
+    L(6.3, '<span class="dim">Downloading</span><span class="prog"><i id="bar"></i></span> <span id="pct" class="dim"></span>'),
+    L(10.0, '<span class="g">==&gt; Installation successful!</span>'),
+    L(10.3, `<span class="pr">% </span>${CARET(10.3, 99)}`),
+  ]),
+  keysHtml: keys(0.1, 1.0, kb("⌘", "V")) + keys(1.2, 1.9, kb("Return")) + keys(2.8, 4.0, '<span style="font-size:24px;margin-right:6px">your password, then</span>' + kb("Return")) + keys(5.2, 6.0, kb("Return")),
+  frame(t, $) { const p = E(P(t, 6.4, 9.8)); $("#bar").style.width = p * 100 + "%"; $("#pct").textContent = t > 6.3 ? Math.round(p * 100) + "%" : ""; } });
+
+scene({ d: 11.5, step: 3, kick: "Step 3 of 10", title: "Run the Blip install line",
+  body: "Paste this into Terminal and press <kbd>Return</kbd>. It installs everything else, puts Blip in your home folder and starts it.",
+  tip: [8.4, "<span class='h'>From here</span>Just answer the questions in this same window."],
+  html: term("left:0;top:30px;width:1030px;height:690px", [
+    PST(0.5, "curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh"),
+    L(1.8, "▸ Downloading Blip into ~/Blip…"),
+    ...["Node.js", "ffmpeg", "Speech to text (Whisper)", "Cloudflare tunnel", "Blip is running"].map((x, i) => L(2.6 + i * 0.8, `<span class="g" ${at(2.6 + i * 0.8, "pop", 'data-tick="1"')}>✓</span> ${x}`)),
+    L(6.9, ""),
+    L(7.0, '<span class="b">Make your Blip ready</span>'),
+    L(7.3, "Steps 1-3 are done. This does the rest in one go, so Blip never", "dim"),
+    L(7.3, "has to stop and ask this Mac for anything later. About 10 minutes.", "dim"),
+  ]),
+  keysHtml: keys(0.1, 1.0, kb("⌘", "V")) + keys(1.1, 1.8, kb("Return")) });
+
+scene({ d: 12, step: 4, kick: "Step 4 of 10", title: "Connect Claude",
+  body: "Open a new Terminal window with <kbd>⌘ N</kbd>, type <b>claude</b> and press <kbd>Return</kbd>. Choose your Claude account and sign in. Then type <b>/exit</b>.",
+  tip: [9.6, "<span class='h'>No Claude plan?</span>Add an Anthropic API key later in the app instead."],
+  html: `
+    ${term("left:0;top:20px;width:820px;height:420px", [L(0, '<span class="b">4/10 · Connect Claude</span>'), L(0, "Open a new Terminal window, type <b>claude</b>, sign in with your"), L(0, "Claude account, then type /exit."), L(0, `<span class="dim">When you've signed in: Press Enter to continue.</span>${CARET(0, 8.6)}`), L(9.0, '<span class="g">✓</span> Claude is connected.'), L(9.0, `<span class="pr">…</span>`)])}
+    ${term("left:150px;top:200px;width:820px;height:440px", [T(1.6, "claude", 8), L(2.8, '<span class="b">Select login method:</span>'), L(2.9, "<span class='y'>›</span> 1. Claude account with subscription"), L(3.0, "  2. Anthropic Console account", "dim"), L(4.4, "Opening your browser to sign in…", "dim"), L(6.9, '<span class="g">Login successful.</span>'), T(7.4, "/exit", 9)], `data-in="1.1" data-a="pop" data-out="8.3"`, "Terminal — 2")}
+    ${win("brw", "left:300px;top:250px;width:600px;height:400px", "", `<div class="omni">claude.ai/oauth/authorize</div><div class="page" style="text-align:center;padding-top:40px"><div style="font-size:28px;font-weight:650;margin-bottom:10px">Authorize Claude Code</div><div style="font-size:16px;color:#666;margin-bottom:30px">Claude Code would like to connect to your Claude account.</div><span class="btn" id="auth">Authorize</span></div>`, `data-in="4.7" data-a="pop" data-out="6.6"`)}
+  `,
+  cur: [[6.1, "#auth", 1]],
+  keysHtml: keys(0.6, 1.3, kb("⌘", "N")) + keys(3.5, 4.2, kb("Return")) + keys(8.4, 8.95, kb("Return")) });
+
+scene({ d: 11, step: 5, kick: "Step 5 of 10", title: "Keep the Mac awake",
+  body: "Press <kbd>Return</kbd> for yes, then type your Mac password. The Mac never sleeps while plugged in, and turns itself back on after a power cut.",
+  tip: [7.6, "<span class='h'>FileVault on?</span>Then it skips auto login. After a power cut, just log in once and Blip starts by itself."],
+  html: term("left:0;top:30px;width:1030px;height:690px", [
+    L(0, '<span class="b">5/10 · Keep the Mac awake</span>'),
+    L(0.4, `Never sleep while plugged in, and start again after a power cut? (asks for your Mac password) [Y/n] ${CARET(0.4, 1.9)}`),
+    L(2.2, `Password:${CARET(2.2, 3.9)}`),
+    L(4.1, '<span class="g">✓</span> Done. The screen can still turn off.'),
+    L(4.9, `Log in by itself after a restart, so Blip comes back on its own? (asks for your Mac password) [Y/n] ${CARET(4.9, 5.9)}`),
+    L(6.1, `Password:${CARET(6.1, 6.9)}`),
+    L(7.1, '<span class="g">✓</span> Done. After a power cut, Blip comes back without you.'),
+  ]),
+  keysHtml: keys(1.2, 1.95, kb("Return")) + keys(2.7, 3.95, '<span style="font-size:24px;margin-right:6px">your password, then</span>' + kb("Return")) + keys(5.3, 5.95, kb("Return")) });
+
+{
+  const A = [
+    ["“node” Would Like Full Access to Your Calendar", "Blip reads your day and adds events you ask for.", "Allow Full Access", "Calendars"],
+    ["“node” Would Like Full Access to Your Reminders", "Blip reads and adds reminders.", "Allow Full Access", "Reminders"],
+    ["“node” Would Like to Access Your Contacts", "Blip looks people up when you name them.", "Allow", "Contacts"],
+    ["“node” wants access to control “Mail.app”", "Allowing control will provide access to documents and data in “Mail.app”, and to perform actions within that app.", "Allow", "Mail"],
+  ];
+  const t0 = (i) => 1.2 + i * 3.3;
+  scene({ d: 15, step: 6, kick: "Step 6 of 10", title: "Click Allow on four popups",
+    body: "Mail opens once, then macOS asks four times. Click <b>Allow</b> on each one.",
+    pts: A.map((a, i) => [0.6, a[3], t0(i) + 2.5]),
+    html: desk(A.map((a, i) => alertBox(t0(i), a[0], a[1], a[2], "Don’t Allow", `data-out="${t0(i) + 2.6}" id="al${i}"`)).join("")),
+    cur: A.map((a, i) => [t0(i) + 2.3, `#al${i} .pri`, 1]) });
+}
+
+scene({ d: 13.4, step: 7, kick: "Step 7 of 10", title: "Let Blip see the screen",
+  body: "System Settings opens by itself. In <b>Screen & System Audio Recording</b>, turn on <b>node</b>.",
+  pts: [[3.6, "Use Touch ID or your password when asked", "dot"], [6.4, "Asked to Quit & Reopen? Click <b>Later</b>. Blip restarts itself.", "dot"]],
+  tip: [8.8, "<span class='h'>node isn't in the list?</span>Click <b>+</b>, press <kbd>⌘ ⇧ G</kbd>, paste the path Terminal shows, click <b>Open</b>."],
+  html: desk(`${sysWin("Privacy & Security", "Screen & System Audio Recording", "Allow the applications below to record the contents of your screen and audio.",
+      `<div class="box">${row("Google Chrome", tg())}${row("node", `<div id="tg1">${tg(5.0)}</div>`)}</div><div class="plus">+&nbsp;&nbsp;−</div>`, 'data-in="0.2" data-a="pop"')}
+    <div class="alert sheet" ${at(3.2, "pop", 'data-out="4.7" id="auth1"')}><div class="ic">${execIc()}</div><h4>System Settings is trying to modify your Privacy & Security settings.</h4><p>Touch ID or enter your password to allow this.</p><div class="pw" data-type="●●●●●●●●" data-ts="3.6" data-cps="10"></div><div class="btns"><span>Cancel</span><span class="pri">Modify Settings</span></div></div>
+    <div class="alert sheet" ${at(5.8, "pop", 'data-out="7.9" id="later"')}><div class="ic">${execIc()}</div><h4>“node” may not be able to record the contents of your screen until it is quit.</h4><p>You can quit “node” now, or do it later.</p><div class="btns"><span id="lt">Later</span><span class="pri">Quit &amp; Reopen</span></div></div>`, "System&nbsp;Settings&nbsp;&nbsp;&nbsp;Edit&nbsp;&nbsp;&nbsp;View&nbsp;&nbsp;&nbsp;Window&nbsp;&nbsp;&nbsp;Help"),
+  cur: [[2.6, "#tg1 .tg", 1], [4.5, "#auth1 .pri", 1], [7.5, "#lt", 1]] });
+
+scene({ d: 9.5, step: 7, kick: "Step 7 of 10", title: "Let Blip use the mouse",
+  body: "Then in <b>Accessibility</b>, turn on <b>node</b> too. This lets Blip click and type for you.",
+  tip: [5.6, "<span class='h'>Newer macOS</span>This pane may be called <b>Device Control and Data Access</b>."],
+  html: desk(`${sysWin("Privacy & Security", "Accessibility", "Allow the applications below to control your computer.",
+      `<div class="box">${row("node", `<div id="tg2">${tg(4.3)}</div>`)}</div><div class="plus">+&nbsp;&nbsp;−</div>`, 'data-in="0.2" data-a="pop"')}
+    <div class="alert sheet" ${at(2.2, "pop", 'data-out="3.9" id="auth2"')}><div class="ic">${execIc()}</div><h4>System Settings is trying to modify your Privacy & Security settings.</h4><p>Touch ID or enter your password to allow this.</p><div class="pw" data-type="●●●●●●●●" data-ts="2.5" data-cps="10"></div><div class="btns"><span>Cancel</span><span class="pri">Modify Settings</span></div></div>`, "System&nbsp;Settings&nbsp;&nbsp;&nbsp;Edit&nbsp;&nbsp;&nbsp;View&nbsp;&nbsp;&nbsp;Window&nbsp;&nbsp;&nbsp;Help"),
+  cur: [[1.7, "#tg2 .tg", 1], [3.7, "#auth2 .pri", 1]] });
+
+scene({ d: 10, step: 7, kick: "Step 7 of 10", title: "Keep Blip in Login Items",
+  body: "If macOS says <b>Background Items Added</b>, that's Blip. Leave <b>node</b> turned on, so Blip starts after every restart.",
+  pts: [[6.0, "Optional: add <b>Mail</b> to <b>Open at Login</b>, so Blip can read mail after a restart.", 7.6]],
+  html: desk(`
+    <div class="note" ${at(0.6, "right", 'data-out="3.0"')}>${execIc(40)}<div><b>Background Items Added</b>“node” is an item that can run in the background. You can manage this in Login Items Settings.</div></div>
+    ${sysWin("General", "Login Items & Extensions", "",
+      `<div class="sub">Open at Login</div><div class="box"><div class="row" ${at(7.4, "fade")}><div class="ap" style="background:#3d8bfd"></div>Mail</div><div class="plus" id="plus">+&nbsp;&nbsp;−</div></div>
+       <div class="sub">Allow in the Background</div><div class="box" style="position:relative">${row("node<span style='color:#999;font-weight:400;margin-left:8px'>1 item: com.blip.agent</span>", tg(0))}<div class="ring" ${at(4.6, "pop")}></div></div>`, 'data-in="3.0" data-a="pop"')}`, "System&nbsp;Settings&nbsp;&nbsp;&nbsp;Edit&nbsp;&nbsp;&nbsp;View&nbsp;&nbsp;&nbsp;Window&nbsp;&nbsp;&nbsp;Help"),
+  cur: [[6.9, "#plus", 1]] });
+
+scene({ d: 8, step: 7, kick: "Step 7 of 10", title: "Blip checks everything",
+  body: "Blip restarts and tests each permission for real. Anything missing comes with the exact fix.",
+  html: term("left:0;top:30px;width:1030px;height:690px", [
+    L(0, "Restarting Blip so it picks these up…", "dim"),
+    L(0.6, ""),
+    ...[["Apple command line tools", "installed"], ["Calendar", "added and removed a test event"], ["Reminders", "added and removed a test reminder"], ["Contacts", "can look people up"], ["Mail", "read the 5 newest messages"], ["Find files", "Spotlight works"], ["Screen recording", "captured the screen"], ["Mouse and keyboard control", "allowed"], ["Voice messages", "ready"]]
+      .map(([a, b], i) => L(1.0 + i * 0.45, `  <span class="g" ${at(1.0 + i * 0.45, "pop", 'data-tick="1"')}>✓</span> ${a} <span class="dim">· ${b}</span>`)),
+  ]) });
+
+scene({ d: 10, step: 8, kick: "Step 8 of 10", title: "Sign in to your sites",
+  body: "Blip's own Chrome opens. Sign in once to what your bots will use, like Gmail, Calendar, X and your work tools. Then close the window.",
+  html: desk(win("brw", "left:60px;top:60px;width:880px;height:580px", "", `<div class="tabs">${[["Sign in", 0], ["Gmail", 5.0], ["Calendar", 5.6], ["X", 6.2], ["Work tools", 6.8]].map(([n, t], i) => `<div class="tab ${i === 0 ? "on" : ""}" ${i ? at(t, "pop") : ""}>${i ? `<span class="ok" ${at(t + 0.3, "pop", 'data-tick="1"')}>${CK}</span>` : ""}${n}</div>`).join("")}</div>
+      <div class="omni">accounts.google.com</div>
+      <div class="page" style="padding:40px 120px"><div style="font-size:34px;font-weight:650;margin-bottom:6px">Sign in</div><div style="font-size:17px;color:#666;margin-bottom:20px">to continue to Gmail</div>
+        <div class="field"><span data-type="you@gmail.com" data-ts="1.0" data-cps="12"></span></div><span class="btn blue" id="next">Next</span></div>`, `id="bw" data-in="0" data-out="8.6" data-a="fade"`).replace('<div class="dots">', '<div class="dots" id="close">')),
+  cur: [[2.6, "#next", 1], [8.2, "#close i", 1]] });
+
+scene({ d: 11.5, step: 9, kick: "Step 9 of 10", title: "Get your phone link",
+  body: "Choose <b>Cloudflare</b> (no account needed) or <b>Tailscale</b> (a link that never changes). Then point your phone's camera at the QR code.",
+  html: `
+    ${term("left:0;top:30px;width:600px;height:690px", [
+      L(0, '<span class="b">9/10 · Put Blip on your phone</span>'),
+      L(0.3, `Use Tailscale? Its link never changes (No = Cloudflare, no account needed) [Y/n] <span data-type="n" data-ts="1.4" data-cps="4"></span>`),
+      L(2.0, "Turning on your link…", "dim"),
+      L(3.4, '<span class="g">✓</span> Your link:'),
+      L(3.4, "  https://quiet-river-3721.trycloudflare.com"),
+      L(3.9, "Scan this with your phone's camera:"),
+      `<div class="ln" ${at(4.1, "pop")} style="margin-top:8px">${qr()}</div>`,
+    ])}
+    ${phone("left:660px;top:0;scale:.86;transform-origin:0 0", `
+      <div class="layer cam"><div class="vf">${["left:0;top:0;border-right:0;border-bottom:0", "right:0;top:0;border-left:0;border-bottom:0", "left:0;bottom:0;border-right:0;border-top:0", "right:0;bottom:0;border-left:0;border-top:0"].map((s) => `<i class="cn" style="${s}"></i>`).join("")}<div style="position:absolute;inset:30px;opacity:.85">${qr().replace('class="qr"', 'style="width:100%;height:100%"')}</div></div></div>
+      <div class="ios-banner" ${at(7.2, "down")} id="qrb"><div class="bi">${BLIP("#fff", "#000")}</div><div><b>Open “quiet-river-3721.trycloudflare.com”</b>in Safari</div></div>
+      <div class="layer app" ${at(8.9, "fade")}>${appHead()}<div class="msgs"><div class="bot"><div class="who">${BLIP("#8a8a8a", "#000")}Blip</div>Signed in. Add me to your Home Screen next.</div></div></div>`, `data-in="5.2" data-a="right"`)}`,
+  tap: [[8.4, "#qrb"]] });
+
+scene({ d: 11, step: 9, kick: "Step 9 of 10", title: "Add Blip to your Home Screen",
+  body: "<b>iPhone:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>, then <b>Add</b>.<br><b>Android:</b> tap the <b>⋮</b> menu, then <b>Install app</b>.",
+  tip: [8.6, "<span class='h'>From now on</span>Always open Blip from this icon."],
+  html: phone("left:315px;top:0;scale:.92;transform-origin:50% 0", `
+    <div class="layer app">${appHead()}<div class="msgs"><div class="bot"><div class="who">${BLIP("#8a8a8a", "#000")}Blip</div>Signed in. Add me to your Home Screen next.</div></div></div>
+    <div class="safari-bar"><span>‹</span><span class="u">quiet-river-3721.trycloudflare.com</span><svg class="share-ic" id="shr" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg></div>
+    <div class="share-sheet" ${at(1.6, "sheet", 'data-out="5.4"')}><div style="font-size:15px;color:#999;text-align:center">quiet-river-3721.trycloudflare.com</div>
+      <div class="grp"><div class="ro">Copy<i></i></div><div class="ro">Add to Reading List<i></i></div><div class="ro" id="a2h">Add to Home Screen<i></i></div><div class="ro">Add Bookmark<i></i></div></div></div>
+    <div class="share-sheet" style="height:330px" ${at(3.6, "sheet", 'data-out="5.4"')}><div style="display:flex;justify-content:space-between;font-size:16px"><span style="color:#4aa3ff">Cancel</span><b>Add to Home Screen</b><span style="color:#4aa3ff;font-weight:650" id="add">Add</span></div>
+      <div class="grp" style="display:flex;gap:14px;align-items:center;padding:16px"><div class="blipico" style="width:62px;height:62px;border-radius:15px;display:grid;place-items:center;border:1px solid #333">${BLIP("#fff", "#000")}</div><span style="font-size:18px">Blip</span></div></div>
+    <div class="layer home" ${at(5.5, "fade")}><div class="grid">${["Phone", "Messages", "Camera", "Photos", "Maps", "Clock", "Notes", "Settings", "Weather", "Music", "Wallet"].map((n) => `<div class="ico"><i></i>${n}</div>`).join("")}<div class="ico" id="bico" ${at(6.0, "pop")}><i class="blipico">${BLIP("#fff", "#000")}</i>Blip</div></div></div>
+    <div class="layer app" ${at(8.0, "pop")}>${appHead()}<div class="msgs"><div class="bot"><div class="who">${BLIP("#8a8a8a", "#000")}Blip</div>Hi, I'm Blip. Message me anything.</div></div><div class="comp">Message Blip</div></div>`),
+  tap: [[1.3, "#shr"], [3.2, "#a2h"], [4.9, "#add"], [7.5, "#bico i"]] });
+
+scene({ d: 9, step: 9, kick: "Step 9 of 10", title: "Turn on notifications",
+  body: "In Blip, open <b>Settings</b>, then <b>Notifications</b>, and tap <b>Turn on</b>. Then tap <b>Allow</b>.",
+  tip: [5.6, "<span class='h'>Why</span>This is how approval cards and results reach you, even when Blip is closed."],
+  html: phone("left:315px;top:0;scale:.92;transform-origin:50% 0", `
+    <div class="layer app">${appHead()}<div style="position:absolute;top:130px;left:18px;right:18px">
+      <div style="font-size:28px;font-weight:700;margin-bottom:18px">Settings</div>
+      <div class="card" style="border-radius:16px"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:17px;font-weight:600">Notifications</div><div style="font-size:14px;color:#8a8a8a" ${at(4.6, "fade")}>On for this phone</div></div><span class="btn" id="ton" style="background:#f2f2f2;color:#000;font-size:15px;padding:10px 18px">Turn on</span></div></div>
+      <div class="card" style="border-radius:16px;margin-top:12px;color:#8a8a8a;font-size:16px">This Mac · Check Mac access</div></div></div>
+    <div class="dim-bg" ${at(2.0, "fade", 'data-out="4.3"')}></div>
+    <div class="ios-alert" ${at(2.1, "pop", 'data-out="4.3" id="nal"')}><h6>“Blip” Would Like to Send You Notifications</h6><p>Notifications may include alerts, sounds and icon badges.</p><div class="bb"><span>Don’t Allow</span><span class="pri">Allow</span></div></div>`),
+  tap: [[1.4, "#ton"], [3.9, "#nal .pri"]] });
+
+scene({ d: 10.5, step: 10, kick: "Step 10 of 10", title: "Choose full access",
+  body: "Press <kbd>Return</kbd> for yes. Bots then work without stopping to ask. These <b>always</b> still ask:",
+  pts: [[3.0, "Payments"], [3.5, "Protected files: keys, passwords, Blip's own data"], [4.0, "Your own <b>Ask first</b> rules"], [4.5, "Using a saved password"], [5.0, "Email from Blip's own mailbox (a draft first)"], [5.5, "Likes, reposts and follows on X"]].map((p) => [...p, "dot"]),
+  html: term("left:0;top:30px;width:1030px;height:690px", [
+    L(0, '<span class="b">10/10 · How much Blip does without asking</span>'),
+    L(0.2, "With <b>full access</b>, bots just work: no approval cards for sending, deleting or booking.", ""),
+    L(0.2, 'Payments, protected files and your own "Ask first" rules still ask. That\'s the safety net.', "dim"),
+    L(0.6, `Turn on full access? [Y/n] ${CARET(0.6, 1.9)}`),
+    L(2.2, '<span class="g">✓</span> Full access is on. Change it any time in Settings.'),
+    L(2.8, ""),
+    L(2.9, '<span class="b">You\'re all set.</span> Message Blip from your phone.'),
+  ]),
+  keysHtml: keys(1.2, 1.95, kb("Return")) });
+
+scene({ d: 14.5, step: 11, kick: "Approval cards", title: "When Blip needs your OK",
+  body: "A card shows up in the chat and on your phone. Blip waits until you pick one:",
+  pts: [[3.6, "<b>Allow once</b>: just this time"], [4.4, "<b>Allow for this task</b>: until this job is done"], [5.2, "<b>Always allow</b> for this bot, for safe repeat actions"], [6.0, "<b>Deny</b>: Blip stops and asks what to do"]].map((p) => [...p, "dot"]),
+  tip: [10.6, "<span class='h'>On purpose</span>Clicks and typing are never “always”, only for one task."],
+  html: phone("left:315px;top:0;scale:.92;transform-origin:50% 0", `
+    <div class="layer app">${appHead("Working")}<div class="msgs">
+      <div class="me" ${at(0.4)}>Book a table at Nori for Friday, 8 pm, for two</div>
+      <div class="bot" ${at(1.2)}><div class="who">${BLIP("#8a8a8a", "#000")}Blip</div>On it. Checking Nori's booking page now.</div>
+      <div class="card" ${at(2.9, "up")} id="card"><div class="lb"><i></i>Needs your OK</div><h5>Book this table?</h5><div class="dt">Nori · Friday 8:00 PM · 2 people<br>Confirmation goes to your email.</div>
+        <div style="position:relative"><div class="cb" ${at(0, "fade", 'data-out="8.9"')}><span class="pri" id="ok1">Allow once</span><span>Allow for this task</span><span>Deny</span></div>
+        <div class="res" style="position:absolute;left:0;top:8px" ${at(9.2, "fade")}>${'<svg viewBox="0 0 24 24" width="18" height="18" stroke="#a8a8a8" stroke-width="3" fill="none"><use href="#chk"/></svg>'}Allowed once</div></div></div>
+      <div class="bot" ${at(10.2)}><div class="who">${BLIP("#8a8a8a", "#000")}Blip</div>Booked. Nori, Friday at 8 for two. The confirmation is in your inbox.</div>
+    </div><div class="comp">Message Blip</div></div>
+    <div class="ios-banner" ${at(2.1, "down", 'data-out="3.6"')}><div class="bi">${BLIP("#fff", "#000")}</div><div><b>Blip needs your OK</b>Book a table at Nori for Friday?</div></div>`),
+  tap: [[8.5, "#ok1"]] });
+
+scene({ d: 8, step: 11, kick: "Try it", title: "Say hi",
+  body: "Send any message from your phone. Blip answers in seconds, from anywhere.",
+  html: phone("left:315px;top:0;scale:.92;transform-origin:50% 0", `
+    <div class="layer app">${appHead()}<div class="msgs">
+      <div class="me" ${at(2.2)}>hi</div>
+      <div class="shimmer" ${at(2.7, "fade", 'data-out="3.7"')}>Thinking…</div>
+      <div class="bot" ${at(3.8)}><div class="who">${BLIP("#8a8a8a", "#000")}Blip</div>Hi! I'm ready. What should I do first?</div>
+    </div><div class="comp"><span class="tx" data-type="hi" data-ts="0.9" data-cps="4" ${at(0, "fade", 'data-out="2.0"')}></span><span class="send" id="send"></span></div></div>`),
+  tap: [[1.9, "#send"]] });
+
+scene({ d: 9, step: 11, kick: "If something's off", title: "Fix it in one place",
+  body: "Run this again any time. It skips what's done and checks the rest.",
+  pts: [[4.4, "Or in Blip: <b>Settings → This Mac → Check Mac access</b>", "dot"], [5.4, "To update Blip later, run the install line again", "dot"]],
+  html: term("left:0;top:30px;width:1030px;height:690px", [
+    T(0.4, "~/Blip/blip.sh ready", 14),
+    L(2.4, ""),
+    ...["Claude is connected.", "The Mac never sleeps on power and restarts after a power cut.", "Calendar · Reminders · Contacts · Mail", "Screen recording · Mouse and keyboard control"].map((x, i) => L(2.6 + i * 0.5, `<span class="g" ${at(2.6 + i * 0.5, "pop", 'data-tick="1"')}>✓</span> ${x}`)),
+  ]),
+  keysHtml: keys(2.0, 2.6, kb("Return")) });
+
+scene({ d: 6.5, full: `
+  <div class="mascot" data-in="0.1" data-a="pop" id="outroBlip">${BLIP()}</div>
+  <h1 ${at(0.5)}>Your Blip is ready.</h1>
+  <p ${at(0.9)}>Message it from your phone, from anywhere.</p>
+  <div class="url" ${at(1.4)}>github.com/SamanwayBaranwal/blip</div>` });
+
+// ------------------------------------------------------------ build
+const stage = document.getElementById("stage"), capEl = document.getElementById("cap"), scrEl = document.getElementById("scr"), fullEl = document.getElementById("full");
+const cur = document.getElementById("cur"), ring = document.getElementById("ring"), touch = document.getElementById("touch");
+let t0 = 0;
+S.forEach((s, i) => {
+  s.at = t0; t0 += s.d; s.i = i;
+  if (s.full) {
+    s.root = Object.assign(document.createElement("div"), { className: "full", innerHTML: s.full });
+    fullEl.appendChild(s.root);
+  } else {
+    s.root = Object.assign(document.createElement("div"), { className: "sc", innerHTML: s.html + (s.keysHtml || "") });
+    scrEl.appendChild(s.root);
+    const pts = (s.pts || []).map(([t, txt, done]) => `<div class="pt ${done === "dot" ? "dot" : ""}" data-in="${t}" data-a="up" ${typeof done === "number" ? `data-done="${done}"` : ""}><span class="ck">${CK}</span><span>${txt}</span></div>`).join("");
+    s.cap = Object.assign(document.createElement("div"), { className: "cp", innerHTML:
+      `<div class="kick">${s.kick}</div><div class="ttl">${s.title}</div><div class="bdy">${s.body}</div>${pts ? `<div class="pts">${pts}</div>` : ""}${s.tip ? `<div class="tip" data-in="${s.tip[0]}" data-a="up">${s.tip[1]}</div>` : ""}` });
+    capEl.appendChild(s.cap);
+  }
+  s.els = [...s.root.querySelectorAll("[data-in],[data-type],[data-paste],[data-on]"), ...(s.cap ? s.cap.querySelectorAll("[data-in]") : [])];
+  s.$ = (q) => s.root.querySelector(q);
+});
+const TOTAL = t0;
+window.DURATION = TOTAL;
+window.FRAMES = Math.ceil(TOTAL * 30);
+
+// progress bar: steps 1-10, then "after" (11) fills the last bar's neighbours
+const foot = document.getElementById("foot");
+foot.innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="seg"><div class="bar"><i></i></div><div class="n">${i + 1}</div></div>`).join("");
+const segs = [...foot.querySelectorAll(".seg")];
+const stepSpan = {};
+S.forEach((s) => { if (s.step && s.step <= 10) { const r = (stepSpan[s.step] ||= [s.at, s.at + s.d]); r[1] = s.at + s.d; } });
+
+// sounds: every click, key press, typed run and check mark, in seconds (read by the renderer)
+const CUES = [];
+S.forEach((s) => {
+  (s.cur || []).forEach(([t, , c]) => c && CUES.push({ t: s.at + t, k: "click" }));
+  (s.tap || []).forEach(([t]) => CUES.push({ t: s.at + t, k: "tap" }));
+  s.root.querySelectorAll("[data-type]").forEach((el) => CUES.push({ t: s.at + +el.dataset.ts, k: "type", d: el.dataset.type.length / +(el.dataset.cps || 26) }));
+  s.root.querySelectorAll("[data-paste]").forEach((el) => CUES.push({ t: s.at + +el.dataset.paste, k: "key" }));
+  s.root.querySelectorAll("[data-key]").forEach((el) => CUES.push({ t: s.at + +el.dataset.key + 0.25, k: "key" }));
+  s.root.querySelectorAll("[data-tick]").forEach((el) => CUES.push({ t: s.at + +el.dataset.in, k: "tick" }));
+  (s.pts || []).forEach(([, , d]) => typeof d === "number" && CUES.push({ t: s.at + d, k: "tick" }));
+  CUES.push({ t: s.at, k: "scene" });
+});
+window.CUES = CUES.sort((a, b) => a.t - b.t);
+window.SCENES = S.map((s) => ({ at: s.at, d: s.d, title: s.title || "", kick: s.kick || "" }));
+
+// ------------------------------------------------------------ draw one frame
+let shown = -1;
+const scale = () => stage.getBoundingClientRect().width / 1920;
+function centerOf(s, target) {
+  if (Array.isArray(target)) return { x: target[0], y: target[1] };
+  const el = s.root.querySelector(target);
+  if (!el) return { x: 960, y: 540 };
+  const r = el.getBoundingClientRect(), b = stage.getBoundingClientRect(), k = scale();
+  return { x: (r.left + r.width / 2 - b.left) / k, y: (r.top + r.height / 2 - b.top) / k };
+}
+function anim(el, t) {
+  const d = el.dataset;
+  if (d.in != null) {
+    const tin = +d.in, dur = +(d.dur || 0.42);
+    let p = O(P(t, tin, tin + dur)), o = p;
+    if (d.a === "blink") o = t >= tin ? (Math.floor((t - tin) * 2) % 2 === 0 ? 1 : 0) : 0;
+    if (d.out != null) o *= 1 - P(t, +d.out, +d.out + 0.28);
+    el.style.opacity = o;
+    const a = d.a || "up";
+    if (a === "up") el.style.translate = `0 ${(1 - p) * 16}px`;
+    else if (a === "left") el.style.translate = `${-(1 - p) * 40}px 0`;
+    else if (a === "right") el.style.translate = `${(1 - p) * 80}px 0`;
+    else if (a === "down") el.style.translate = `0 ${-(1 - p) * 40}px`;
+    else if (a === "sheet") el.style.translate = `0 ${(1 - p) * 100}%`;
+    else if (a === "pop") el.style.scale = 0.82 + 0.18 * BK(P(t, tin, tin + 0.38));
+    if (d.done != null) el.classList.toggle("done", t >= +d.done);
+  }
+  if (d.type != null) {
+    const ts = +d.ts, cps = +(d.cps || 26), n = Math.max(0, Math.floor((t - ts) * cps));
+    el.textContent = t >= ts ? d.type.slice(0, n) : "";
+    el.classList.toggle("typing", t >= ts && t < ts + d.type.length / cps + 0.5 && !el.closest(".pw"));
+  }
+  if (d.paste != null) el.textContent = t >= +d.paste ? d.full : "";
+  if (d.on != null) el.style.setProperty("--p", E(P(t, +d.on, +d.on + 0.2)));
+}
+// keep centred elements centred while they slide
+function combine(base, dx, dy) {
+  if (!base) return `${dx}px ${dy}px`;
+  const [x, y = "0px"] = base.split(" ");
+  return `calc(${x} + ${dx}px) calc(${y} + ${dy}px)`;
+}
+
+function pointer(s, t) {
+  cur.style.opacity = 0; ring.style.opacity = 0; touch.style.opacity = 0;
+  const K = s.cur;
+  if (K && K.length) {
+    const pts = K.map(([tt, tg, c]) => ({ t: tt, c, ...centerOf(s, tg) }));
+    const start = { t: Math.max(0.3, pts[0].t - 1.6), x: pts[0].x + 150, y: pts[0].y + 120 };
+    const seq = [start, ...pts];
+    let x = start.x, y = start.y;
+    for (let i = 1; i < seq.length; i++) {
+      const a = seq[i - 1], b = seq[i], m = Math.min(0.85, (b.t - a.t) * 0.8);
+      if (t >= b.t) { x = b.x; y = b.y; continue; }
+      const p = E(P(t, b.t - m, b.t)); x = a.x + (b.x - a.x) * p; y = a.y + (b.y - a.y) * p; break;
+    }
+    const vis = P(t, start.t - 0.3, start.t) * (1 - P(t, s.d - 0.4, s.d - 0.1));
+    cur.style.opacity = vis;
+    const press = pts.some((p) => p.c && t >= p.t - 0.05 && t < p.t + 0.12);
+    cur.style.transform = `translate(${x - 3}px, ${y - 2}px) scale(${press ? 0.86 : 1})`;
+    const c = pts.filter((p) => p.c && t >= p.t && t < p.t + 0.45).pop();
+    if (c) { const q = P(t, c.t, c.t + 0.45); ring.style.left = c.x + "px"; ring.style.top = c.y + "px"; ring.style.opacity = (1 - q) * vis; ring.style.transform = `scale(${0.4 + q * 0.9})`; }
+  }
+  const T = s.tap;
+  if (T) for (const [tt, tg] of T) {
+    if (t < tt - 0.45 || t > tt + 0.5) continue;
+    const c = centerOf(s, tg), a = P(t, tt - 0.45, tt - 0.2), b = 1 - P(t, tt + 0.2, tt + 0.5);
+    touch.style.left = c.x + "px"; touch.style.top = c.y + "px";
+    touch.style.opacity = Math.min(a, b);
+    touch.style.transform = `scale(${t >= tt && t < tt + 0.18 ? 0.8 : 1})`;
+  }
+}
+
+function seek(time) {
+  time = clamp(time, 0, TOTAL - 1e-6);
+  let i = S.findIndex((s) => time >= s.at && time < s.at + s.d); if (i < 0) i = S.length - 1;
+  const s = S[i], t = time - s.at;
+  if (i !== shown) {
+    S.forEach((x) => { x.root.style.display = "none"; if (x.cap) x.cap.style.display = "none"; });
+    s.root.style.display = "block"; if (s.cap) s.cap.style.display = "block";
+    shown = i;
+  }
+  const fin = O(P(t, 0, 0.5)), fout = 1 - E(P(t, s.d - 0.4, s.d));
+  const vis = Math.min(fin, fout);
+  if (s.full) {
+    s.root.style.opacity = vis;
+    const m = s.root.querySelector(".mascot");
+    if (m) m.style.transform = `translateY(${Math.sin(t * 2.4) * 10}px)`;
+    const blink = (t % 3.1) > 2.95; s.root.querySelectorAll(".eyes ellipse").forEach((e) => e.setAttribute("ry", blink ? 1.2 : 7.4));
+  } else {
+    s.root.style.opacity = vis; s.root.style.transform = `scale(${0.985 + 0.015 * fin}) translateY(${(1 - fin) * 14}px)`;
+    s.cap.style.opacity = fout;
+    const k = s.cap.children;
+    // kicker, title, body slide in one after another
+    [[0, 0.0], [1, 0.08], [2, 0.18]].forEach(([n, d]) => { const p = O(P(t, d, d + 0.55)); k[n].style.opacity = p; k[n].style.translate = `0 ${(1 - p) * 22}px`; });
+  }
+  s.els.forEach((el) => anim(el, t));
+  s.frame?.(t, s.$);
+  pointer(s, t);
+  // header and progress
+  const chrome = P(time, S[1].at - 0.3, S[1].at + 0.4) * (1 - P(time, S[S.length - 1].at - 0.4, S[S.length - 1].at));
+  document.getElementById("top").style.opacity = chrome;
+  foot.style.opacity = chrome;
+  segs.forEach((g, n) => {
+    const r = stepSpan[n + 1]; const f = r ? P(time, r[0], r[1]) : 0;
+    g.querySelector("i").style.width = f * 100 + "%";
+    g.classList.toggle("now", s.step === n + 1);
+  });
+}
+window.seek = seek;
+
+// fit to the window when previewing; ?render keeps 1920×1080; ?t=42 jumps there
+const q = new URLSearchParams(location.search);
+function fit() { if (!q.has("render")) { const k = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `scale(${k})`; } }
+addEventListener("resize", fit); fit();
+document.fonts.ready.then(() => {
+  window.ready = true;
+  if (q.has("render")) return seek(+(q.get("t") || 0));
+  let start = performance.now() - (+(q.get("t") || 0)) * 1000;
+  const loop = () => { seek(((performance.now() - start) / 1000) % TOTAL); requestAnimationFrame(loop); };
+  loop();
+});
+</script>
+</body>
+</html>

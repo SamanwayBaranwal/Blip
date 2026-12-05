@@ -14,6 +14,7 @@ import { noteSkillUse } from "./skills.js";
 import { describeSchedule } from "./routines.js";
 import { recordCost, spentToday, state, type BotProfile } from "./store.js";
 import { createBlipServer } from "./tools.js";
+import { playwrightBrowserArgs } from "./browser.js";
 
 type Content = SDKUserMessage["message"]["content"];
 export type Todo = { content: string; status: string; activeForm?: string };
@@ -164,7 +165,7 @@ class Session {
           command: process.execPath,
           args: [
             // Hand-offs never wait for the shared browser; work in another chat gets its own copy of a bot's own browser.
-            config.playwrightCli, "--browser", "chrome", "--user-data-dir", browserProfileFor(handoff ? { ...bot, ownBrowser: true } : bot, threadId),
+            config.playwrightCli, ...playwrightBrowserArgs(), "--user-data-dir", browserProfileFor(handoff ? { ...bot, ownBrowser: true } : bot, threadId),
             "--output-dir", `${config.workspace}/browser`,
             "--config", replay.configFile,
             // Background work (check-ins, routines) uses an invisible browser so windows never pop up while you

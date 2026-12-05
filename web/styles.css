@@ -852,3 +852,46 @@ video.mv-media { background: #000; width: auto; }
 .mv-play-s { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
 .mv-play-s svg { width: 14px; height: 14px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 @media (prefers-reduced-motion: reduce) { .mv, .mv.closing, .mv-track.anim, .mv-media { animation: none !important; transition: none !important; } }
+
+/* ---------------------------------------------------------------- first-run setup (SetupFlow) */
+.setup-flow { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; background: var(--bg); }
+.setup-card { position: relative; width: min(560px, 100%); display: grid; gap: 14px; animation: setup-in 0.35s ease both; }
+@keyframes setup-in { from { opacity: 0; transform: translateY(10px); } }
+.setup-card h1 { font-size: 30px; font-weight: 640; letter-spacing: -0.03em; margin: 4px 0 0; text-wrap: balance; }
+.setup-lede { color: var(--text-2); font-size: 16px; line-height: 1.5; margin: 0 0 6px; }
+.setup-lede b { color: var(--text); }
+.setup-hero { display: grid; place-items: center start; margin-bottom: 6px; }
+.setup-plan { margin: 4px 0 8px; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
+.setup-plan li { counter-increment: s; display: flex; gap: 12px; align-items: center; font-size: 15.5px; }
+.setup-plan li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: var(--text-2); flex: none; }
+.setup-dots { display: flex; gap: 6px; }
+.setup-dots i { width: 28px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.setup-dots i.done, .setup-dots i.now { background: var(--text); }
+.setup-dots i.now { opacity: 0.55; }
+.setup-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.setup-skip { position: absolute; right: 0; top: -4px; font-size: 13px; color: var(--text-3); }
+.btn.big { height: 46px; padding: 0 22px; font-size: 15px; justify-self: start; }
+.setup-form { display: flex; gap: 8px; }
+.setup-form .input { flex: 1; }
+.setup-ok { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line-strong); font-size: 15px; }
+.setup-ok svg { width: 18px; height: 18px; flex: none; }
+.setup-err { color: #f5b94a; font-size: 14px; margin: 0; }
+.setup-rows { display: grid; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.setup-row { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); }
+.setup-row:first-child { border-top: 0; }
+.setup-row b { display: block; font-weight: 560; font-size: 15px; }
+.setup-row span { color: var(--text-2); font-size: 13.5px; }
+.setup-mark { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; }
+.setup-mark.ok { background: var(--text); border-color: var(--text); color: var(--bg); }
+.setup-mark.no { border-color: #f5b94a; }
+.setup-mark svg { width: 14px; height: 14px; }
+.setup-phone { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: center; }
+.setup-qr { width: 180px; height: 180px; background: #fff; border-radius: 14px; padding: 10px; }
+.setup-phone ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--text-2); font-size: 14.5px; line-height: 1.45; }
+.setup-phone b { color: var(--text); }
+.setup-toggle { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); cursor: pointer; margin-top: 6px; }
+.setup-toggle input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--text); flex: none; }
+.setup-toggle b { display: block; font-weight: 560; margin-bottom: 2px; }
+.setup-toggle span { color: var(--text-2); font-size: 13.5px; line-height: 1.4; }
+@media (max-width: 520px) { .setup-phone { grid-template-columns: 1fr; } .setup-card h1 { font-size: 26px; } }
+@media (prefers-reduced-motion: reduce) { .setup-card { animation: none; } }

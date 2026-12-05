@@ -3220,6 +3220,167 @@ function AnywhereSheet({ st, onClose }) {
   <//>`;
 }
 
+/**
+ * First run: four screens, nothing technical. 1) Claude, 2) access on this Mac (one button raises every popup;
+ * the screen and mouse switches open in System Settings), 3) sign in to your sites in Blip's browser, 4) your
+ * phone (a QR code) and how much bots may do on their own. Shown until setupDone; Skip is always there.
+ */
+const ACCESS_ROWS = [
+  { name: "Calendar", label: "Calendar", why: "Read your day, add events" },
+  { name: "Reminders", label: "Reminders", why: "Read and add reminders" },
+  { name: "Contacts", label: "Contacts", why: "Look people up" },
+  { name: "Mail", label: "Mail", why: "Read new mail" },
+  { name: "Screen recording", label: "Screen", why: "See the screen, show it on your phone", pane: "screen" },
+  { name: "Mouse and keyboard control", label: "Mouse and keyboard", why: "Click and type for you", pane: "accessibility" },
+];
+function SetupFlow({ st }) {
+  const [step, setStep] = useState(0);
+  const [s, setS] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState("");
+  const [loginUrl, setLoginUrl] = useState("");
+  const [code, setCode] = useState("");
+  const [keyMode, setKeyMode] = useState(false);
+  const [key, setKey] = useState("");
+  const [access, setAccess] = useState(null);
+  const [reach, setReach] = useState(null);
+  const [full, setFull] = useState(true);
+  const load = () => api("/setup/status").then((x) => { setS(x); return x; }).catch(() => null);
+  useEffect(() => void load(), []);
+  const run = async (name, fn) => {
+    setBusy(name); setErr("");
+    try { return await fn(); } catch (e) { setErr(e.message || String(e)); } finally { setBusy(null); }
+  };
+  const finish = () => run("finish", async () => {
+    await api("/settings", { method: "PATCH", body: { fullAccess: full } });
+    await api("/reach/done", { method: "POST" });
+    await loadState();
+  });
+  const skip = () => api("/reach/done", { method: "POST" }).then(loadState).catch(fail);
+
+  // 1. Claude
+  const startLogin = () => run("login", async () => {
+    const { url } = await api("/setup/claude/start", { method: "POST" });
+    setLoginUrl(url);
+    window.open(url, "_blank", "noopener");
+  });
+  const sendCode = (e) => (e.preventDefault(), run("code", async () => { await api("/setup/claude/code", { method: "POST", body: { code } }); setCode(""); await load(); }));
+  const sendKey = (e) => (e.preventDefault(), run("key", async () => { await api("/setup/key", { method: "POST", body: { key } }); setKey(""); await load(); }));
+
+  // 2. Access: every popup at once, then the two System Settings switches
+  const checkAccess = () => run("access", async () => {
+    await api("/setup/mail", { method: "POST" });
+    const r = await api("/check-mac", { method: "POST" });
+    setAccess(Object.fromEntries(r.checks.map((c) => [c.name, c])));
+  });
+  const waitForBlip = async () => {
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (await api("/setup/status").then(() => true, () => false)) return;
+    }
+  };
+  const restartAndCheck = () => run("restart", async () => {
+    const { restarting } = await api("/setup/restart", { method: "POST" });
+    if (restarting) { await new Promise((r) => setTimeout(r, 2500)); await waitForBlip(); }
+    const r = await api("/check-mac", { method: "POST" });
+    setAccess(Object.fromEntries(r.checks.map((c) => [c.name, c])));
+  });
+  const openPane = (pane) => api("/setup/pane", { method: "POST", body: { pane } }).catch(fail);
+
+  // 3. Sites
+  const openBrowser = () => run("browser", async () => {
+    for (let i = 0; i < 200; i++) {
+      const r = await api("/setup/browser", { method: "POST", body: { url: "https://accounts.google.com" } });
+      if (r.opened) return;
+      if (r.browser.state === "failed") throw new Error(`Couldn't get Blip's browser ready: ${r.browser.error}`);
+      setBusy("browser-dl");
+      await new Promise((res) => setTimeout(res, 3000));
+    }
+  });
+
+  // 4. Phone
+  const loadReach = () => api("/reach").then((x) => (setReach(x), x)).catch(() => null);
+  useEffect(() => {
+    if (step !== 4) return;
+    let stop = false;
+    (async () => {
+      let r = await loadReach();
+      if (r && r.status === "off") r = await api("/reach", { method: "POST", body: { mode: "cloudflare" } }).then((x) => (setReach(x), x)).catch((e) => (setErr(e.message), null));
+      while (!stop && r && ["starting", "needs-you"].includes(r.status)) { await new Promise((res) => setTimeout(res, 1500)); r = await loadReach(); }
+    })();
+    return () => { stop = true; };
+  }, [step]);
+
+  const dots = html`<div class="setup-dots">${[1, 2, 3, 4].map((n) => html`<i class=${n < step ? "done" : n === step ? "now" : ""} />`)}</div>`;
+  const nav = (ok, label = "Continue") => html`<div class="setup-nav">
+    ${step > 0 ? html`<button class="btn ghost" onClick=${() => (setErr(""), setStep(step - 1))}>Back</button>` : html`<span />`}
+    <button class=${`btn ${ok ? "primary" : ""}`} onClick=${() => (setErr(""), setStep(step + 1))}>${ok ? label : "Skip for now"}</button>
+  </div>`;
+  const errLine = err ? html`<p class="setup-err">${err}</p>` : null;
+  let body;
+  if (step === 0) {
+    body = html`<div class="setup-hero"><${Blip} size=${96} state="idle" /></div>
+      <h1>Let's get Blip ready</h1>
+      <p class="setup-lede">Four quick steps, about five minutes. You only do this once.</p>
+      <ol class="setup-plan"><li>Connect Claude, Blip's brain</li><li>Let Blip use this Mac</li><li>Sign in to your sites</li><li>Put Blip on your phone</li></ol>
+      <div class="setup-nav"><button class="btn ghost" onClick=${skip}>I'll do it later</button><button class="btn primary" onClick=${() => setStep(1)}>Start</button></div>`;
+  } else if (step === 1) {
+    const c = s?.claude;
+    body = html`${dots}<h1>Connect Claude</h1>
+      <p class="setup-lede">Claude is the AI that thinks and works inside Blip. Sign in with your Claude account (Pro or Max).</p>
+      ${!s ? html`<p class="hint">Checking…</p>`
+      : c.connected ? html`<div class="setup-ok"><${I.check} /><span>Connected${c.method === "key" ? " with your API key" : c.email ? ` as ${c.email}` : ""}.</span></div>`
+      : keyMode ? html`<form class="setup-form" onSubmit=${sendKey}>
+          <input class="input" type="password" placeholder="sk-ant-…" value=${key} onInput=${(e) => setKey(e.target.value)} autocomplete="off" />
+          <button class="btn primary" disabled=${!key || busy === "key"}>${busy === "key" ? "Checking…" : "Connect"}</button></form>
+          <p class="hint">Pay per use, from platform.claude.com. <button class="link-btn" onClick=${() => setKeyMode(false)}>Use my Claude account instead</button></p>`
+      : html`${!loginUrl
+          ? html`<button class="btn primary big" disabled=${busy === "login"} onClick=${startLogin}>${busy === "login" ? "Opening…" : "Sign in with Claude"}</button>`
+          : html`<p class="hint">A Claude page opened. <a href=${loginUrl} target="_blank" rel="noopener">Open it again</a>. Sign in, then copy the code it shows and paste it here:</p>
+            <form class="setup-form" onSubmit=${sendCode}>
+              <input class="input" placeholder="Paste the code" value=${code} onInput=${(e) => setCode(e.target.value)} autocomplete="off" autofocus />
+              <button class="btn primary" disabled=${!code || busy === "code"}>${busy === "code" ? "Connecting…" : "Connect"}</button></form>`}
+        <p class="hint"><button class="link-btn" onClick=${() => setKeyMode(true)}>Use an API key instead</button></p>`}
+      ${errLine}${nav(!!c?.connected)}`;
+  } else if (step === 2) {
+    const rows = ACCESS_ROWS.map((r) => ({ ...r, c: access?.[r.name] }));
+    const needPanes = rows.filter((r) => r.pane && r.c && !r.c.ok);
+    const allOk = access && rows.every((r) => r.c?.ok);
+    body = html`${dots}<h1>Let Blip use this Mac</h1>
+      <p class="setup-lede">Click the button, then click <b>Allow</b> on each popup. Blip only uses these when you ask.</p>
+      <div class="setup-rows">${rows.map((r) => html`<div class="setup-row">
+        <span class=${`setup-mark ${r.c ? (r.c.ok ? "ok" : "no") : ""}`}>${r.c?.ok ? html`<${I.check} />` : null}</span>
+        <div class="grow"><b>${r.label}</b><span>${r.why}</span></div>
+        ${r.pane && r.c && !r.c.ok ? html`<button class="btn small" onClick=${() => openPane(r.pane)}>Open Settings</button>` : null}
+      </div>`)}</div>
+      ${!access ? html`<button class="btn primary big" disabled=${busy === "access"} onClick=${checkAccess}>${busy === "access" ? "Waiting for your clicks…" : "Allow access"}</button>`
+      : needPanes.length ? html`<p class="hint">In the window that opens, turn on <b>${s?.bundled ? "Blip" : "node"}</b>, then come back here.</p>
+          <button class="btn primary big" disabled=${busy === "restart"} onClick=${restartAndCheck}>${busy === "restart" ? "Restarting Blip…" : "I turned them on"}</button>`
+      : !allOk ? html`<button class="btn big" disabled=${busy === "access"} onClick=${checkAccess}>${busy === "access" ? "Checking…" : "Check again"}</button>` : null}
+      ${errLine}${nav(!!allOk)}`;
+  } else if (step === 3) {
+    body = html`${dots}<h1>Sign in to your sites</h1>
+      <p class="setup-lede">Blip has its own browser. Sign in once to what it will use: Gmail, Google Calendar, X, your work tools. Then close that window.</p>
+      <button class="btn primary big" disabled=${!!busy} onClick=${openBrowser}>${busy === "browser-dl" ? "Getting Blip's browser ready…" : busy === "browser" ? "Opening…" : "Open Blip's browser"}</button>
+      <p class="hint">Your passwords stay in that browser on this Mac.</p>
+      ${errLine}${nav(true)}`;
+  } else {
+    const on = reach?.status === "on";
+    body = html`${dots}<h1>Put Blip on your phone</h1>
+      ${on ? html`<div class="setup-phone">
+          <img class="setup-qr" src="/api/reach/qr" alt="QR code" />
+          <ol><li>Point your phone's camera at this code and open the link.</li><li>iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>. Android: <b>⋮</b>, then <b>Install app</b>.</li><li>Open Blip from your Home Screen and allow notifications.</li></ol>
+        </div>`
+      : reach?.status === "needs-you" ? html`<p class="hint">${reach.error}</p>`
+      : html`<div class="setup-ok"><${Blip} size=${26} state="working" tight /><span>Making your private link…</span></div>`}
+      <label class="setup-toggle"><input type="checkbox" checked=${full} onChange=${(e) => setFull(e.target.checked)} />
+        <span><b>Let bots work without asking each time</b>Payments, private files and your own "Ask first" rules always ask.</span></label>
+      ${errLine}
+      <div class="setup-nav"><button class="btn ghost" onClick=${() => setStep(3)}>Back</button><button class="btn primary" disabled=${busy === "finish"} onClick=${finish}>Done</button></div>`;
+  }
+  return html`<div class="setup-flow"><div class="setup-card">${step > 0 ? html`<button class="setup-skip link-btn" onClick=${skip}>Skip setup</button>` : null}${body}</div></div>`;
+}
+
 function Shell() {
   const s = useStore();
   const st = s.state;
@@ -3406,6 +3567,7 @@ function App() {
   if (!authed) return html`<${Login} onDone=${boot} /><${Toast} t=${s.toast} />`;
   if (!s.state) return html`<div class="boot"><${Blip} size=${48} state="working" /></div>`;
   if (s.state.lock?.app && !appUnlocked) return html`<${LockScreen} full title="Blip is locked" sub="Enter your passcode." onUnlock=${() => { appUnlocked = true; emit(); }} /><${Toast} t=${s.toast} />`;
+  if (!s.state.setupDone && !coarse) return html`<${SetupFlow} st=${s.state} /><${Toast} t=${s.toast} />`;
   return html`<${Shell} />`;
 }
 

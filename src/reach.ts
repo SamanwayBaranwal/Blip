@@ -9,6 +9,7 @@ import { config } from "./config.js";
 import { stateChanged } from "./hub.js";
 import { push } from "./notify.js";
 import { save, state } from "./store.js";
+import { findBin } from "./bins.js";
 
 // Blip from anywhere: the phone reaches this Mac from any network (another country, mobile data), not only the
 // home Wi-Fi, with nothing to set up on the phone.
@@ -42,7 +43,7 @@ export const reachStatus = () => ({ ...reach, owner: state.owner?.email ?? null,
 export const onLinkChange = (fn: (url: string, previous?: string) => void) => void listeners.push(fn);
 
 const which = (names: string[]) => names.find((p) => fs.existsSync(p));
-export const cloudflaredPath = () => which(["/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared"]);
+export const cloudflaredPath = () => findBin("cloudflared");
 export const tailscalePath = () => which(["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]);
 
 function set(next: Partial<Reach>) {

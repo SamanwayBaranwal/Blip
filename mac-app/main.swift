@@ -1,8 +1,47 @@
 // Blip for Mac: a native window around the Blip app that runs on this Mac (http://localhost).
 // Adds what a browser tab can't: a Dock icon and badge, Mac notifications, and a real app menu.
+// The downloadable Blip.app also carries Blip itself (Node, the server and its tools in Resources/app): on first
+// open it registers Blip's background service with macOS, so there's nothing to install and no Terminal.
 import Cocoa
+import ServiceManagement
 import UserNotifications
 import WebKit
+
+/// The self-contained app: Resources/app holds the server. A source install's app (./blip.sh app) doesn't.
+let appDir = (Bundle.main.resourcePath ?? "") + "/app"
+let bundled = FileManager.default.fileExists(atPath: appDir + "/dist/main.js")
+let serviceName = "com.blip.app.agent.plist"
+
+// `Blip --serve` is what the background service runs (see Contents/Library/LaunchAgents): it becomes Node running
+// Blip's server, with the app's own tools first on the PATH. macOS counts it as Blip, so permission popups say "Blip".
+if CommandLine.arguments.contains("--uninstall") {
+    try? SMAppService.agent(plistName: serviceName).unregister()
+    let label = "com.blip.app.agent"
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/launchctl"); p.arguments = ["bootout", "gui/\(getuid())/\(label)"]
+    try? p.run(); p.waitUntilExit()
+    try? FileManager.default.removeItem(atPath: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist").path)
+    print("Blip's background service is removed. Your data stays in ~/Library/Application Support/Blip.")
+    exit(0)
+}
+
+if CommandLine.arguments.contains("--serve") {
+    let node = appDir + "/bin/node"
+    var env = ProcessInfo.processInfo.environment
+    env["PATH"] = appDir + "/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    env["LANG"] = "en_US.UTF-8"
+    let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Blip").path
+    try? FileManager.default.createDirectory(atPath: support + "/logs", withIntermediateDirectories: true)
+    // stdout and stderr go to the log Blip trims itself
+    let log = open(support + "/logs/blip.log", O_WRONLY | O_CREAT | O_APPEND, 0o600)
+    if log >= 0 { dup2(log, 1); dup2(log, 2) }
+    FileManager.default.changeCurrentDirectoryPath(appDir)
+    let args = [node, appDir + "/dist/main.js"]
+    let cArgs = args.map { strdup($0) } + [nil]
+    let cEnv = env.map { strdup("\($0.key)=\($0.value)") } + [nil]
+    execve(node, cArgs, cEnv)
+    perror("Blip couldn't start its server")
+    exit(1)
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler,
     WKDownloadDelegate, UNUserNotificationCenterDelegate
@@ -12,8 +51,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var extraWindows: [NSWindow] = []
     var retryTimer: Timer?
 
-    /// Where Blip is installed: set at build time in Info.plist, defaulting to ~/Blip.
+    /// Where Blip keeps its data: Application Support for the downloadable app; for a source install, the folder
+    /// set at build time in Info.plist, defaulting to ~/Blip.
     let root: String = {
+        if bundled {
+            return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Blip").path
+        }
         if let home = Bundle.main.object(forInfoDictionaryKey: "BlipHome") as? String, !home.isEmpty { return home }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Blip").path
     }()
@@ -66,7 +109,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        if bundled { startService() }
         load()
+    }
+
+    /// Registers Blip's background service once (macOS shows "Background Items Added: Blip"). From then on macOS
+    /// starts it at login and restarts it if it stops, whether or not this window is open.
+    func startService() {
+        // Opened straight from the download window: the service would point into the disk image.
+        if Bundle.main.bundlePath.hasPrefix("/Volumes/") || Bundle.main.bundlePath.contains("/AppTranslocation/") {
+            let alert = NSAlert()
+            alert.messageText = "Move Blip to Applications first"
+            alert.informativeText = "Drag Blip into the Applications folder, then open it from there."
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        let service = SMAppService.agent(plistName: serviceName)
+        switch service.status {
+        case .enabled: return
+        case .requiresApproval:
+            SMAppService.openSystemSettingsLoginItems()
+        default:
+            do { try service.register() } catch {
+                NSLog("Blip: couldn't register its background service: \(error)")
+                if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() } else { legacyService(install: true) }
+            }
+        }
+    }
+
+    /// The older way (a LaunchAgent file), used only if macOS refuses the modern registration.
+    func legacyService(install: Bool) {
+        let label = "com.blip.app.agent"
+        let plist = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist").path
+        let domain = "gui/\(getuid())"
+        _ = shell("/bin/launchctl", ["bootout", "\(domain)/\(label)"])
+        try? FileManager.default.removeItem(atPath: plist)
+        guard install else { return }
+        let dict: [String: Any] = [
+            "Label": label, "ProgramArguments": [Bundle.main.executablePath ?? "", "--serve"],
+            "RunAtLoad": true, "KeepAlive": true, "ThrottleInterval": 30, "ProcessType": "Interactive",
+        ]
+        try? FileManager.default.createDirectory(atPath: (plist as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        (dict as NSDictionary).write(toFile: plist, atomically: true)
+        _ = shell("/bin/launchctl", ["bootstrap", domain, plist])
+    }
+
+    @discardableResult func shell(_ cmd: String, _ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: cmd)
+        p.arguments = args
+        try? p.run()
+        p.waitUntilExit()
+        return p.terminationStatus
     }
 
     func load() {
@@ -78,10 +174,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     /// Shown when the Blip service isn't running; keeps retrying until it is.
     func showOffline() {
+        let help = bundled
+            ? (SMAppService.agent(plistName: serviceName).status == .requiresApproval
+                ? "Turn on <b style=\"color:#f5f5f6\">Blip</b> in System Settings → General → Login Items, then it starts by itself."
+                : "This takes a few seconds the first time.")
+            : "Start it in Terminal with <code style=\"color:#f5f5f6\">\(root)/blip.sh install</code>"
+        let title = bundled ? "Starting Blip…" : "Blip isn't running"
         let html = """
             <html><body style="background:#000;color:#a3a3ab;font:15px -apple-system,sans-serif;display:grid;place-items:center;height:100vh;margin:0;text-align:center">
-            <div><div style="color:#f5f5f6;font-size:20px;font-weight:600;margin-bottom:8px">Blip isn't running</div>
-            Start it in Terminal with <code style="color:#f5f5f6">\(root)/blip.sh install</code><br>Retrying…</div></body></html>
+            <div><div style="color:#f5f5f6;font-size:20px;font-weight:600;margin-bottom:8px">\(title)</div>
+            \(help)<br>Retrying…</div></body></html>
             """
         webView.loadHTMLString(html, baseURL: nil)
         retryTimer?.invalidate()

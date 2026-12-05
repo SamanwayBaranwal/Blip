@@ -7,7 +7,9 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { closeAllEngines, engineStats } from "./agent.js";
 import { primaryBot } from "./bots.js";
 import { computerHolder, resetComputer } from "./computer.js";
-import { config, DATA_ROOT, ROOT } from "./config.js";
+import { findBin } from "./bins.js";
+import { browserExecutable, chromePath } from "./browser.js";
+import { config, DATA_ROOT, IN_APP_BUNDLE, ROOT } from "./config.js";
 import { freshChat, runtime, stopCurrent } from "./core.js";
 import { stateChanged } from "./hub.js";
 import { post } from "./outbox.js";
@@ -31,7 +33,6 @@ const version = (() => {
     return "?";
   }
 })();
-const findBin = (name: string) => ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map((d) => path.join(d, name)).find((p) => fs.existsSync(p));
 const diskFreeGB = () => {
   const s = fs.statfsSync(DATA_ROOT);
   return Math.round(((s.bavail * s.bsize) / 1e9) * 10) / 10;
@@ -95,7 +96,7 @@ export async function reset() {
 }
 
 // ---------------------------------------------------------------- backups
-const BACKUP_DIR = process.env.BACKUP_DIR?.trim() || (process.env.BLIP_DATA_ROOT ? path.join(DATA_ROOT, "backups") : path.join(os.homedir(), "Blip-backups"));
+const BACKUP_DIR = process.env.BACKUP_DIR?.trim() || (process.env.BLIP_DATA_ROOT || IN_APP_BUNDLE ? path.join(DATA_ROOT, "backups") : path.join(os.homedir(), "Blip-backups"));
 const KEEP_BACKUPS = 14;
 
 /** Archives data/ and workspace/ (minus the browser's caches) and keeps the newest 14. */
@@ -173,7 +174,7 @@ export async function selfTest(opts: { post?: boolean } = {}) {
   const backupAge = b ? (Date.now() - Date.parse(b.at)) / 3_600_000 : Infinity;
   checks.push({ name: "Last backup", ok: !!b?.ok && backupAge < 26, detail: b ? (b.ok ? `${Math.round(backupAge)} h ago` : b.error) : "none yet" });
   checks.push({ name: "Keychain", ok: await keychainWorks(), detail: "secrets vault" });
-  checks.push({ name: "Chrome", ok: fs.existsSync("/Applications/Google Chrome.app") || !!process.env.BLIP_DATA_ROOT, detail: "the bots' browser" });
+  checks.push({ name: "Browser", ok: !!browserExecutable() || !!process.env.BLIP_DATA_ROOT, detail: chromePath() ? "Google Chrome" : browserExecutable() ? "Blip's own" : "not ready" });
   checks.push({ name: "Browser tools", ok: fs.existsSync(config.playwrightCli) });
   checks.push({ name: "Screen tools", ok: !!findBin("ffmpeg"), detail: "ffmpeg" });
   const unscheduled = state.routines.filter((r) => !r.trigger && !nextRun(r.id)).map((r) => r.name);
@@ -215,8 +216,11 @@ const privacyFix = (pane: string) => `On the Blip Mac: System Settings → Priva
 
 export async function checkMacAccess() {
   const checks: AccessCheck[] = [];
-  const tools = await run("/usr/bin/xcode-select", ["-p"]).then(() => true, () => false);
-  checks.push({ name: "Apple command line tools", ok: tools, detail: tools ? "installed" : "missing", fix: tools ? undefined : "In Terminal on the Blip Mac: xcode-select --install, then ./blip.sh restart" });
+  // Blip.app ships its helpers prebuilt; only a source install needs Apple's tools to build them
+  if (!IN_APP_BUNDLE) {
+    const tools = await run("/usr/bin/xcode-select", ["-p"]).then(() => true, () => false);
+    checks.push({ name: "Apple command line tools", ok: tools, detail: tools ? "installed" : "missing", fix: tools ? undefined : "In Terminal on the Blip Mac: xcode-select --install, then ./blip.sh restart" });
+  }
   const soon = new Date(Date.now() + 2 * 3_600_000);
   const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   checks.push(await attempt("Calendar", async () => {
@@ -257,7 +261,7 @@ export async function checkMacAccess() {
   state.macAccess = { calendar: ok("Calendar"), reminders: ok("Reminders"), contacts: ok("Contacts"), mail: ok("Mail"), at: new Date().toISOString() };
   save();
   const voice = voiceMissing();
-  checks.push({ name: "Voice messages", ok: !voice, detail: voice ? "speech-to-text isn't installed" : "ready", fix: voice ? `In Terminal on the Blip Mac: ${voice}` : undefined });
+  if (!IN_APP_BUNDLE) checks.push({ name: "Voice messages", ok: !voice, detail: voice ? "speech-to-text isn't installed" : "ready", fix: voice ? `In Terminal on the Blip Mac: ${voice}` : undefined });
   return { passed: checks.filter((c) => c.ok).length, total: checks.length, checks };
 }
 

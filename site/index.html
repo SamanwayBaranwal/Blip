@@ -332,6 +332,12 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .reveal, .d, .mini-blip, .mini-say { opacity: 1 !important; transform: none !important; filter: none !important; }
   }
+  .dl-note { margin-top: 14px; font-size: 14px; color: var(--ink-3); }
+  .dl-note a, .dl-other { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .dl-other { margin-left: 10px; font-size: 14px; }
+  .istep .btn.small { margin-top: 12px; }
+  .dev-note { margin-top: 28px; font-size: 14px; color: var(--ink-3); text-align: center; }
+  .dev-note code { word-break: break-all; }
 </style>
 </head>
 <body>
@@ -369,10 +375,10 @@
         <h1><span class="w" style="--i:0">An</span> <span class="w" style="--i:1">AI</span> <span class="w" style="--i:2">agent</span><br /><span class="w" style="--i:3">with</span> <span class="w" style="--i:4">its</span> <span class="w" style="--i:5">own</span> <span class="w soft" style="--i:6">computer.</span></h1>
         <p class="lede rise" style="--d:0.75s">Blip lives on your Mac and does the real work: it browses, builds, emails, schedules and checks its own results. You just message it from your phone, from anywhere in the world.</p>
         <div class="ctas rise" style="--d:0.9s">
-          <a class="btn" data-magnet href="#install">Get Blip, it's free <svg class="arr"><use href="#arr" /></svg></a>
+          <a class="btn dl" data-magnet data-dl href="https://github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-arm64.dmg"><svg viewBox="0 0 24 24" fill="currentColor" style="width:17px;height:17px"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3.1-1.5Z"/></svg>Download for Mac</a>
           <a class="btn ghost" data-magnet href="#demo">Watch it work</a>
         </div>
-        <div class="install rise" style="--d:1.05s"><code><b>$</b> curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh</code><button class="copy" data-copy="curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh">Copy</button></div>
+        <p class="dl-note rise" style="--d:1.05s">Free · macOS 13 or later · <a data-dl-other href="https://github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-x64.dmg">Intel Mac?</a></p>
       </div>
       <div class="stage" id="stage" aria-hidden="true">
         <div class="layer">
@@ -485,51 +491,16 @@
     <section id="install">
       <div class="reveal">
         <div class="eyebrow">Get started</div>
-        <h2>Your own AI agent in 5 steps.</h2>
-        <p class="sub">You need a Mac that can stay on (a Mac mini or an old MacBook is perfect) and your phone. About 15 minutes.</p>
-      </div>
-      <div class="cc reveal">
-        <div>
-          <div class="cc-head"><span class="cc-logo"><img src="assets/claude.svg" alt="" /></span><span class="cc-tag">Easiest way · no coding</span></div>
-          <h3>Let Claude Code set it up for you.</h3>
-          <p>Not technical? Paste one message into Claude Code. It installs Blip and walks you through every step in plain words.</p>
-          <ol>
-            <li>Get <a href="https://claude.com/claude-code">Claude Code</a> and sign in.</li>
-            <li>Copy the setup message and paste it into Claude Code.</li>
-            <li>When it asks to run something, say yes. Do what it tells you.</li>
-          </ol>
-          <p class="cc-or">Prefer to do it yourself? The 5 steps are below.</p>
-        </div>
-        <div class="cc-prompt">
-          <div class="cc-bar"><span>Paste this into Claude Code</span><button class="copy" data-copy-from="ccPrompt">Copy</button></div>
-          <pre id="ccPrompt">Set up Blip on this Mac for me: https://github.com/SamanwayBaranwal/blip
-
-I'm not technical, so:
-- Do everything you can yourself, one step at a time. After each step, tell me in plain words what you did and what's next.
-- When something needs me (my Mac password, a popup, a setting to turn on, signing in), tell me exactly what to click or paste, then wait until I say "done".
-- Never ask me to edit files or read code.
-
-The plan:
-1. Read the "Make your Blip ready" part of the README and scripts/ready.sh. Follow them.
-2. Check this Mac has Google Chrome, Homebrew and Apple's developer tools. Install anything missing. Homebrew needs my password, so give me the one line to paste into the Terminal app.
-3. Install Blip into ~/Blip (or update it if it's already there), then run ./blip.sh setup and ./blip.sh install.
-4. Don't run ./blip.sh ready, because it needs a keyboard. Do its steps 4 to 10 yourself, the way the script does:
-   - Claude is already connected, because I'm using Claude Code.
-   - To keep the Mac awake, give me the sudo line to paste into Terminal.
-   - Open each permission screen and tell me what to switch on. Check it worked with Blip's check-mac.
-   - Open Blip's own Chrome so I can sign in to my sites.
-   - Turn on the phone link and show me a QR code to scan (open it as an image).
-   - Before turning on full access, explain it in one sentence and ask me.
-5. Finish by checking everything again, and tell me how to message Blip from my phone.</pre>
-        </div>
+        <h2>Download, drag, done.</h2>
+        <p class="sub">You need a Mac that can stay on (a Mac mini or an old MacBook is perfect), a Claude account and your phone. About five minutes.</p>
       </div>
       <div class="install-steps">
-        <div class="istep reveal"><div class="n bg-sky">1</div><div><h3>Prepare the Mac</h3><p>Plug it in and install:</p><ul><li><a href="https://www.google.com/chrome/">Google Chrome</a>. Your bots browse with it; no extension needed.</li><li><a href="https://brew.sh">Homebrew</a>, the one line on its home page.</li><li>Apple's developer tools: run <code class="inline">xcode-select --install</code> in Terminal.</li></ul></div></div>
-        <div class="istep reveal" style="--k:1"><div class="n bg-mint">2</div><div><h3>Install Blip</h3><p>Paste this in Terminal. It installs everything else, including the Cloudflare tunnel for using it from anywhere, and starts Blip.</p><div class="install"><code><b>$</b> curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh</code><button class="copy" data-copy="curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh">Copy</button></div></div></div>
-        <div class="istep reveal" style="--k:2"><div class="n bg-gold">3</div><div><h3>Connect Claude</h3><p>Install <a href="https://claude.com/claude-code">Claude Code</a> and sign in once. Blip runs on your Claude plan, or you can use an API key.</p></div></div>
-        <div class="istep reveal" style="--k:3"><div class="n bg-pink">4</div><div><h3>Allow the Mac permissions</h3><p>System Settings → Privacy &amp; Security → turn on <b>node</b> under <b>Screen &amp; System Audio Recording</b> and <b>Accessibility</b>, so you and your bots can see and use the screen. Then in Blip: Settings → Check Mac access.</p></div></div>
-        <div class="istep reveal" style="--k:4"><div class="n bg-lilac">5</div><div><h3>Put it on your phone</h3><p>Open Blip on the Mac and tap <b>Set up</b>. Turn on your link, add your email and a new Gmail for Blip, and it emails you a one-tap link. Add it to your Home Screen. Done.</p></div></div>
+        <div class="istep reveal"><div class="n bg-sky">1</div><div><h3>Download Blip</h3><p>One file, about 200 MB. Nothing else to install: no Terminal, no Chrome, no developer tools.</p><a class="btn small dl" data-dl href="https://github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-arm64.dmg">Download for Mac</a> <a class="dl-other" data-dl-other href="https://github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-x64.dmg">Intel Mac?</a></div></div>
+        <div class="istep reveal" style="--k:1"><div class="n bg-mint">2</div><div><h3>Drag it into Applications</h3><p>Open the file you downloaded and drag Blip onto the Applications folder. Then open Blip.</p></div></div>
+        <div class="istep reveal" style="--k:2"><div class="n bg-gold">3</div><div><h3>Follow four screens</h3><p>Sign in with Claude, click <b>Allow</b> on a few popups, sign in to your sites, and scan a QR code with your phone. About five minutes, done once.</p></div></div>
+        <div class="istep reveal" style="--k:3"><div class="n bg-pink">4</div><div><h3>Message it from your phone</h3><p>Add Blip to your Home Screen and ask for anything. Keep the Mac plugged in; Blip works while you're away.</p></div></div>
       </div>
+      <p class="dev-note reveal">Developer? Install from source instead: <code class="inline">curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh</code> (needs Homebrew). See the <a href="https://github.com/SamanwayBaranwal/blip">README</a>.</p>
     </section>
 
     <section id="safety">
@@ -700,6 +671,18 @@ The plan:
     else if (!e.isIntersecting && running) { running = false; timers.forEach(clearTimeout); clearInterval(clockTimer); }
   }, { threshold: 0.35 }).observe(box);
 })();
+</script>
+<script>
+  (function () {
+    try {
+      var gl = document.createElement("canvas").getContext("webgl"), d = gl && gl.getExtension("WEBGL_debug_renderer_info");
+      var gpu = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : "";
+      if (/intel|amd|radeon|nvidia/i.test(gpu) && !/apple/i.test(gpu)) {
+        document.querySelectorAll("[data-dl]").forEach(function (a) { a.href = a.href.replace("Blip-arm64.dmg", "Blip-x64.dmg"); });
+        document.querySelectorAll("[data-dl-other]").forEach(function (a) { a.textContent = "Apple Silicon Mac?"; a.href = a.href.replace("Blip-x64.dmg", "Blip-arm64.dmg"); });
+      }
+    } catch (e) {}
+  })();
 </script>
 </body>
 </html>

@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Blip launch film (story)</title>
+<!--
+  The story cut of Blip's launch film, "Blip wakes up" (Three.js, about 60 s at 30 fps).
+  A Mac mini sleeps at home with Blip curled up on top. You're at an airport, boarding soon. One text wakes Blip,
+  the lights come on, it does the job in Chrome, stops at Send for your OK, finishes before take-off, and goes back
+  to sleep. The screens are Blip's real UI, captured by plates.mjs; product frames ("pf") index those plates.
+  The edit (story-edit.json) cuts full-screen title cards between the scenes, so there are two clocks: film frames
+  (what seek3d(F) takes) and story frames (the 3D timeline below; supers and labels are timed in story frames).
+  `node render3d.mjs --page story3d.html --video` renders it.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  /* Type system (from the launch-film study): Geist only, semibold display / medium support, tracking -1..-3%.
+     Claims get their own full-screen card; a super sits only in space the shot leaves empty; labels sit on a plate. */
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0c0d10; font-family: "Geist", -apple-system, sans-serif; color: #0a0a0a; -webkit-font-smoothing: antialiased; }
+  #gl { position: absolute; inset: 0; width: 1920px !important; height: 1080px !important; visibility: hidden; }
+  #out { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #vig { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.18)); z-index: 4; pointer-events: none; }
+  /* supers: left, inside 90% title-safe, vertically centred in the empty half of the shot */
+  .sup { position: absolute; left: 192px; top: 50%; transform: translateY(-50%); font-size: 92px; line-height: 1.06; font-weight: 600; letter-spacing: -0.025em; z-index: 5; }
+  .sup[data-ink="w"] { color: #fff; }
+  .ln { display: block; overflow: hidden; padding: 0 0.04em 0.12em; margin-bottom: -0.1em; }
+  .ln > span { display: inline-block; will-change: transform; }
+  /* labels: small, on a solid plate so they never mix with the picture */
+  .stamp { position: absolute; left: 192px; top: 108px; z-index: 5; display: inline-flex; align-items: center; gap: 14px; padding: 13px 24px 13px 20px; border-radius: 99px; background: rgba(8, 8, 8, 0.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); color: #fff; font: 500 32px "Geist Mono", monospace; letter-spacing: -0.01em; }
+  .stamp i { width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  /* title cards */
+  .tc { position: absolute; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; background: #000; color: #fff; text-align: center; font-size: 132px; line-height: 1.04; font-weight: 600; letter-spacing: -0.03em; padding-bottom: 24px; box-sizing: border-box; }
+  .tc[data-bg="l"] { background: #faf9f6; color: #0a0a0a; }
+  .tc .wk { font-variation-settings: "wght" 200; font-weight: 200; }
+  .tc .big { font-size: 280px; font-weight: 700; letter-spacing: -0.035em; line-height: 0.95; }
+  .tc .sub { font-size: 72px; font-weight: 500; letter-spacing: -0.02em; color: #3d3b37; margin-top: 18px; }
+  #wipe { position: absolute; border-radius: 50%; background: #0b0e14; z-index: 8; display: none; }
+  #flash { position: absolute; inset: 0; background: #faf9f6; z-index: 7; opacity: 0; pointer-events: none; }
+  #endt { position: absolute; left: 0; right: 0; top: 548px; display: flex; flex-direction: column; align-items: center; z-index: 6; }
+  #endt .wm { font-size: 168px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; display: flex; }
+  #endt .wm .ln { padding: 0 0.01em 0.14em; }
+  #endt .line { font-size: 52px; font-weight: 500; letter-spacing: -0.02em; margin-top: 6px; }
+  #endt .subl { font-size: 34px; font-weight: 500; letter-spacing: -0.01em; color: #55534e; margin-top: 8px; }
+  #endt .urlp { margin-top: 30px; font: 500 30px "Geist Mono", monospace; padding: 16px 30px; border-radius: 99px; background: #0a0a0a; color: #fff; }
+</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="out" width="1920" height="1080"></canvas>
+  <div id="vig"></div>
+  <!-- supers (story frames): only over shots that leave the left half empty -->
+  <div class="sup" data-ink="w" data-in="16" data-out="122"><span class="ln"><span>Blip lives</span></span><span class="ln"><span>on your Mac.</span></span></div>
+  <div class="sup" data-in="1062" data-out="1176"><span class="ln"><span>Free.</span></span><span class="ln"><span>On the Mac</span></span><span class="ln"><span>you already own.</span></span></div>
+  <!-- labels (story frames) -->
+  <div class="stamp" data-in="166" data-out="282"><i></i>Gate 12 · 2,000 km from home</div>
+  <div class="stamp" data-in="470" data-out="672"><i></i>Shown sped up</div>
+  <!-- title cards (film frames, from story-edit.json) -->
+  <div class="tc" data-card="wake"><span class="ln"><span>One text</span></span><span class="ln"><span><span class="wk">wakes</span> it up.</span></span></div>
+  <div class="tc" data-card="chrome"><span class="ln"><span>Real Chrome.</span></span><span class="ln"><span>Real clicks.</span></span></div>
+  <div class="tc" data-card="ok"><span class="ln"><span>Nothing sends</span></span><span class="ln"><span>without your OK.</span></span></div>
+  <div class="tc" data-card="done" data-bg="l"><span class="ln big"><span>Done.</span></span><span class="ln sub"><span>Before boarding.</span></span></div>
+  <div id="endt">
+    <div class="wm" id="e1"><span class="ln"><span>B</span></span><span class="ln"><span>l</span></span><span class="ln"><span>i</span></span><span class="ln"><span>p</span></span></div>
+    <span class="ln line"><span id="e2">An AI agent with its own computer.</span></span>
+    <span class="ln subl"><span id="e3">Free and open source · Powered by Claude</span></span>
+    <div class="urlp" id="e4">github.com/SamanwayBaranwal/blip</div>
+  </div>
+  <div id="wipe"></div><div id="flash"></div>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const W = 1920, H = 1080, PLATES = "out/plates/";
+// the edit: story-frame scenes with full-screen title cards cut in between (see story-edit.json)
+const EDIT = (await (await fetch("story-edit.json")).json()).segs;
+let at = 0;
+const SEGS = EDIT.map((s) => { const g = Array.isArray(s) ? { from: s[0], len: s[1] - s[0] } : { card: s.card, len: s.len }; g.at = at; at += g.len; return g; });
+const FRAMES = at;
+await document.fonts.ready;
+await Promise.all(['600 60px "Geist"', '500 60px "Geist Mono"', '600 60px "Geist Mono"'].map((f) => document.fonts.load(f)));
+const rects = await (await fetch(PLATES + "rects.json")).json();
+
+// ---------------------------------------------------------------- renderer, light, moods
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.domElement.id = "gl";
+renderer.setPixelRatio(1.5);
+renderer.setSize(W, H, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById("stage").prepend(renderer.domElement);
+const out = document.getElementById("out").getContext("2d");
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color();
+scene.fog = new THREE.Fog(0x000000, 14, 30);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+const hemi = new THREE.HemisphereLight(0xffffff, 0xe9e4da, 0.7);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(-3, 7, 5);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -8; key.shadow.camera.right = 8; key.shadow.camera.top = 8; key.shadow.camera.bottom = -8;
+key.shadow.radius = 6; key.shadow.bias = -0.0004;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x9db4ff, 0); // moonlight from behind: outlines things in the dark
+rim.position.set(-2, 3, -5);
+scene.add(rim);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.12 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+scene.add(floor);
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.01, 100);
+
+const MOODS = {
+  night: { bg: "#0c0d10", hemi: 0.05, key: 0.22, keyCol: "#8fa5ff", rim: 1.4, env: 0.14, shadow: 0.25 },
+  day: { bg: "#faf9f6", hemi: 0.7, key: 1.6, keyCol: "#ffffff", rim: 0, env: 0.8, shadow: 0.12 },
+  airport: { bg: "#0b0e14", hemi: 0.18, key: 0.9, keyCol: "#ffe2bd", rim: 0.8, env: 0.45, shadow: 0 },
+};
+const ca = new THREE.Color(), cb = new THREE.Color();
+function mood(a, b, t) {
+  const A = MOODS[a], B = MOODS[b], m = (k) => A[k] + (B[k] - A[k]) * t;
+  scene.background.copy(ca.set(A.bg).lerp(cb.set(B.bg), t)); scene.fog.color.copy(scene.background);
+  hemi.intensity = m("hemi"); key.intensity = m("key"); key.color.copy(ca.set(A.keyCol).lerp(cb.set(B.keyCol), t));
+  rim.intensity = m("rim"); scene.environmentIntensity = m("env"); floor.material.opacity = m("shadow");
+  return t;
+}
+
+// ---------------------------------------------------------------- helpers
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const E = {
+  lin: (t) => t,
+  out: (t) => 1 - Math.pow(1 - t, 4),
+  inOut: (t) => (t < 0.5 ? 8 * t ** 4 : 1 - Math.pow(-2 * t + 2, 4) / 2),
+  soft: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+  in: (t) => t * t * t,
+  spring: (t, bounce = 0) => { if (t >= 1) return 1; const d = 1 - bounce; return 1 - Math.exp(-6 * t * (0.6 + d)) * Math.cos(Math.PI * 2 * t * (bounce * 1.6 + 0.25)); },
+};
+const p = (f, a, b) => clamp((f - a) / (b - a));
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const vlerp = (a, b, t) => a.clone().lerp(b, t);
+let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+function roundedPlane(w, h, r) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ShapeGeometry(s, 24), pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - x) / w, (pos.getY(i) - y) / h);
+  return g;
+}
+const loader = new THREE.TextureLoader();
+const texCache = new Map();
+function tex(url) {
+  if (texCache.has(url)) return texCache.get(url);
+  const t = loader.load(url);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  texCache.set(url, t);
+  // only the per-frame screens are evicted; the pop-out pieces stay loaded
+  const frames = [...texCache.keys()].filter((k) => /\/(phone|disp|steps)-\d/.test(k));
+  while (frames.length > 9) { const k = frames.shift(); texCache.get(k).dispose(); texCache.delete(k); }
+  return t;
+}
+const loaded = (t) => (t.image && t.image.width ? Promise.resolve() : new Promise((res) => { const i = setInterval(() => { if (t.image && t.image.width) { clearInterval(i); res(); } }, 5); }));
+const uiMat = () => new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true });
+const canvasTex = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+// ---------------------------------------------------------------- the phone (at the airport)
+const AIRPORT = V(-40, 1.25, 0);
+const PW = 0.705, PH = 1.58;
+const phone = new THREE.Group();
+const body = new THREE.Mesh(new RoundedBoxGeometry(0.76, 1.635, 0.09, 6, 0.1), new THREE.MeshPhysicalMaterial({ color: "#1b1b1a", metalness: 0.6, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }));
+body.castShadow = true; phone.add(body);
+phone.add(new THREE.Mesh(new RoundedBoxGeometry(0.77, 1.645, 0.07, 6, 0.105), new THREE.MeshPhysicalMaterial({ color: "#8f8c86", metalness: 1, roughness: 0.22 })));
+const pscreen = new THREE.Mesh(roundedPlane(PW, PH, 0.085), uiMat());
+pscreen.position.z = 0.0465; phone.add(pscreen);
+scene.add(phone);
+const phonePx = PW / rects.pscreen.w;
+const onPhone = (x, y, z = 0.05) => V((x / rects.pscreen.w - 0.5) * PW, (0.5 - y / rects.pscreen.h) * PH, z);
+
+// the departures board behind you, and the terminal's lights (out of focus, they bloom into bokeh)
+const ROWS = [["21:40", "MUMBAI", "BL 138", "12"], ["21:55", "LONDON", "BL 207", "4"], ["22:10", "SINGAPORE", "BL 495", "21"], ["22:25", "NEW YORK", "BL 203", "9"], ["22:40", "TOKYO", "BL 042", "17"], ["22:55", "PARIS", "BL 311", "6"]];
+const board = (finalCall) => canvasTex(2048, 900, (g, w, h) => {
+  g.fillStyle = "#07080a"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#f4f2ed"; g.font = '600 76px "Geist"'; g.fillText("Departures", 70, 120);
+  g.font = '500 60px "Geist Mono"';
+  ROWS.forEach(([t, city, fl, gate], i) => {
+    const y = 250 + i * 108, mine = i === 0;
+    g.fillStyle = mine ? "#ffd27a" : "#e9a640"; g.fillText(t, 70, y); g.fillText(city, 330, y); g.fillText(fl, 900, y); g.fillText(`GATE ${gate}`, 1200, y);
+    const st = mine ? (finalCall ? "FINAL CALL" : "BOARDING") : i === 3 ? "DELAYED" : "ON TIME";
+    g.fillStyle = mine ? (finalCall ? "#ff6b5a" : "#7dffb0") : "#e9a640"; g.fillText(st, 1590, y);
+  });
+});
+const boardTex = [board(false), board(true)];
+const boardM = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6 * 900 / 2048), new THREE.MeshBasicMaterial({ map: boardTex[0], toneMapped: false }));
+boardM.material.color.setScalar(1.35);
+boardM.position.copy(AIRPORT).add(V(1.2, 1.1, -5));
+scene.add(boardM);
+const bokeh = new THREE.Group();
+for (let i = 0; i < 46; i++) {
+  const c = [new THREE.Color(2.2, 1.7, 1.1), new THREE.Color(1.8, 1.8, 1.9), new THREE.Color(2.4, 1.3, 0.6), new THREE.Color(1.2, 1.6, 2.4)][i % 4];
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.03 + rnd() * 0.06, 12, 8), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+  m.position.copy(AIRPORT).add(V((rnd() - 0.5) * 12, rnd() * 3.6 - 1.0, -3 - rnd() * 9));
+  bokeh.add(m);
+}
+scene.add(bokeh);
+
+// ---------------------------------------------------------------- home: the display and the Mac mini
+const DW = 3.0, DH = DW * rects.dscreen.h / rects.dscreen.w;
+const display = new THREE.Group();
+const alu = new THREE.MeshPhysicalMaterial({ color: "#d8d6d0", metalness: 0.95, roughness: 0.3 });
+const bezel = new THREE.Mesh(new RoundedBoxGeometry(DW + 0.12, DH + 0.12, 0.07, 6, 0.05), new THREE.MeshPhysicalMaterial({ color: "#161615", metalness: 0.4, roughness: 0.3, clearcoat: 1 }));
+bezel.castShadow = true; display.add(bezel);
+const back = new THREE.Mesh(new RoundedBoxGeometry(DW + 0.1, DH + 0.1, 0.06, 6, 0.05), alu); back.position.z = -0.05; back.castShadow = true; display.add(back);
+const dscreen = new THREE.Mesh(roundedPlane(DW, DH, 0.03), uiMat()); dscreen.position.z = 0.037; display.add(dscreen);
+const neck = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.9, 0.05), alu); neck.position.set(0, -DH / 2 - 0.35, -0.12); neck.castShadow = true; display.add(neck);
+const foot = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.03, 0.62, 4, 0.012), alu); foot.position.set(0, -DH / 2 - 0.8, 0.05); foot.castShadow = true; display.add(foot);
+display.position.set(3.4, DH / 2 + 0.815, -0.9);
+display.rotation.y = -0.18;
+scene.add(display);
+const dispPx = DW / rects.dscreen.w;
+const onDisp = (x, y, z = 0.04) => V((x / rects.dscreen.w - 0.5) * DW, (0.5 - y / rects.dscreen.h) * DH, z);
+
+const mini = new THREE.Group();
+const miniBody = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.27, 1.5, 6, 0.12), new THREE.MeshPhysicalMaterial({ color: "#dcdad4", metalness: 0.92, roughness: 0.34 }));
+miniBody.position.y = 0.155; miniBody.castShadow = true; miniBody.receiveShadow = true; mini.add(miniBody);
+const miniBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.02, 48), new THREE.MeshStandardMaterial({ color: "#2b2a28", roughness: 0.6 })); miniBase.position.y = 0.01; mini.add(miniBase);
+const led = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 16), new THREE.MeshBasicMaterial({ color: "#3ddc84", toneMapped: false })); led.position.set(0.6, 0.12, 0.752); mini.add(led);
+const ledLight = new THREE.PointLight(0x3ddc84, 0, 1.6); ledLight.position.set(0.6, 0.14, 0.85); mini.add(ledLight);
+mini.position.set(1.75, 0, 0.35); mini.rotation.y = -0.32;
+scene.add(mini);
+// moonlight through a window, on the floor
+const windowTex = canvasTex(512, 360, (g, w, h) => {
+  g.filter = "blur(10px)"; g.fillStyle = "#fff";
+  [[30, 30], [266, 30], [30, 190], [266, 190]].forEach(([x, y]) => g.fillRect(x, y, 216, 140));
+});
+const windowM = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.25), new THREE.MeshBasicMaterial({ map: windowTex, color: "#9db4ff", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+windowM.rotation.set(-Math.PI / 2, 0, 0.5); windowM.position.set(0.5, 0.004, 1.9);
+scene.add(windowM);
+// a ripple across the floor when a message arrives
+const pulses = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.2, 1.2), transparent: true, toneMapped: false, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(1.75, 0.01, 0.35); scene.add(m); return m; });
+
+// ---------------------------------------------------------------- Blip, in 3D
+function faceTexture(kind, ink = "#ffffff", bodyCol = "#141413") {
+  return canvasTex(620, 380, (g) => {
+    const X = (x) => (x - 66) * 10, Y = (y) => (y - 86) * 10;
+    g.fillStyle = "rgba(255,138,160,0.6)"; [[73.9, 109.4], [120.1, 109.4]].forEach(([x, y]) => { g.beginPath(); g.ellipse(X(x), Y(y), 65, 40, 0, 0, Math.PI * 2); g.fill(); });
+    g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 40; g.lineCap = "round";
+    if (kind === "done") {
+      [[78.9, 90.1], [103.9, 115.1]].forEach(([a, b]) => { g.beginPath(); g.moveTo(X(a), Y(100)); g.quadraticCurveTo(X((a + b) / 2), Y(90.6), X(b), Y(100)); g.stroke(); });
+      g.beginPath(); g.moveTo(X(89), Y(111)); g.quadraticCurveTo(X(97), Y(123), X(105), Y(111)); g.closePath(); g.fill();
+    } else if (kind === "sleep") {
+      [[78.9, 90.1], [103.9, 115.1]].forEach(([a, b]) => { g.beginPath(); g.moveTo(X(a), Y(97)); g.quadraticCurveTo(X((a + b) / 2), Y(103.5), X(b), Y(97)); g.stroke(); });
+      g.beginPath(); g.ellipse(X(97), Y(113), 16, 20, 0, 0, Math.PI * 2); g.fill();
+    } else {
+      [[84.5, 98], [109.5, 98]].forEach(([x, y]) => { g.beginPath(); g.ellipse(X(x), Y(y), 56, 74, 0, 0, Math.PI * 2); g.fill(); });
+      g.fillStyle = bodyCol; [[86.5, 95], [111.5, 95]].forEach(([x, y]) => { g.beginPath(); g.arc(X(x), Y(y), 18, 0, Math.PI * 2); g.fill(); });
+      g.fillStyle = ink;
+      if (kind === "o") { g.beginPath(); g.ellipse(X(97), Y(114), 36, 44, 0, 0, Math.PI * 2); g.fill(); }
+      else { g.beginPath(); g.moveTo(X(92), Y(112)); g.quadraticCurveTo(X(97), Y(117), X(102), Y(112)); g.stroke(); }
+    }
+  });
+}
+const pathPts = [[62, 34], [62, 158], [94, 128], [114, 172], [136, 162], [116, 120], [158, 120]];
+const blipShape = new THREE.Shape(pathPts.map(([x, y]) => new THREE.Vector2((x - 100) / 100, -(y - 110) / 100)));
+const blipGeo = new THREE.ExtrudeGeometry(blipShape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.08, bevelSegments: 10, curveSegments: 4 });
+blipGeo.translate(0, 0, -0.08);
+const starShape = (() => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 0.035 : 0.11, a = (i / 8) * Math.PI * 2; i ? s.lineTo(Math.sin(a) * r, Math.cos(a) * r) : s.moveTo(0, r); } return s; })();
+const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
+function makeBlip(color = "#141413", ink = "#ffffff") {
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const m = new THREE.Mesh(blipGeo, new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06 }));
+  m.castShadow = true; inner.add(m);
+  const faces = { smile: faceTexture("smile", ink, color), o: faceTexture("o", ink, color), done: faceTexture("done", ink, color), sleep: faceTexture("sleep", ink, color) };
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.38), new THREE.MeshBasicMaterial({ map: faces.smile, transparent: true, toneMapped: false }));
+  face.position.set(-0.03, 0.05, 0.157); inner.add(face);
+  const bang = new THREE.Group();
+  bang.add(new THREE.Mesh(new RoundedBoxGeometry(0.27, 0.31, 0.12, 4, 0.06), new THREE.MeshPhysicalMaterial({ color: "#f2a93b", roughness: 0.3, clearcoat: 1 })));
+  const exT = canvasTex(64, 96, (eg) => { eg.fillStyle = "#141413"; eg.fillRect(26, 10, 12, 52); eg.beginPath(); eg.arc(32, 78, 8, 0, Math.PI * 2); eg.fill(); });
+  const exm = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.17), new THREE.MeshBasicMaterial({ map: exT, transparent: true, toneMapped: false })); exm.position.z = 0.061; bang.add(exm);
+  bang.position.set(0.47, 0.37, 0.05); inner.add(bang);
+  const stars = new THREE.Group();
+  [[0.5, 0.72, 1], [-0.72, 0.42, 0.75], [0.66, -0.4, 0.6]].forEach(([x, y, s]) => { const st = new THREE.Mesh(starGeo, new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, clearcoat: 1 })); st.position.set(x, y, 0); st.scale.setScalar(s); stars.add(st); });
+  inner.add(stars);
+  scene.add(g);
+  return { g, inner, face, faces, bang, stars };
+}
+function blipState(b, state, f, phase = 0) {
+  const t = (f + phase) / 30;
+  b.face.material.map = b.faces[state === "needs" || state === "work" || state === "o" ? "o" : state === "idle" ? "smile" : state];
+  b.bang.visible = state === "needs";
+  b.stars.visible = state === "done";
+  b.inner.position.set(0, 0, 0); b.inner.rotation.set(0, 0, 0); b.inner.scale.setScalar(1);
+  if (state === "idle") b.inner.position.y = Math.sin(t * Math.PI * 2 / 1.6) * 0.04;
+  if (state === "work") { b.inner.rotation.z = Math.sin(t * Math.PI * 4) * 0.07; b.inner.position.y = Math.max(0, Math.sin(t * Math.PI * 4)) * 0.04; }
+  if (state === "needs") { const h = Math.abs(Math.sin(t * Math.PI * 2 / 0.9)); b.inner.position.y = h * 0.14; b.bang.scale.setScalar(0.9 + h * 0.2); }
+  if (state === "done") { b.inner.rotation.z = Math.sin(t * Math.PI * 2 / 1.6) * 0.09; b.stars.children.forEach((s, i) => { const k = (Math.sin((t + i * 0.45) * Math.PI * 2 / 1.4) + 1) / 2; s.scale.setScalar((0.6 + k * 0.6) * [1, 0.75, 0.6][i]); s.rotation.z = t * 2; }); }
+  if (state === "sleep") b.inner.scale.set(1, 1 + Math.sin(t * Math.PI * 2 / 3) * 0.035, 1);
+  const blink = (Math.round(f) + phase * 7) % 140 < 4;
+  b.face.scale.y = blink && (state === "idle" || state === "work" || state === "needs") ? 0.15 : 1;
+}
+const homeBlip = makeBlip();   // lives on the Mac mini
+const hero = makeBlip();       // the one that runs through Chrome
+const needsBlip = makeBlip();  // next to the phone when it needs you
+const endBlip = makeBlip();
+// "z z z" while it sleeps
+const zTex = canvasTex(128, 128, (g) => { g.fillStyle = "#fff"; g.font = '700 96px "Geist"'; g.textAlign = "center"; g.fillText("z", 64, 96); });
+const zs = [0, 1, 2].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTex, transparent: true, toneMapped: false, depthWrite: false })); scene.add(s); return s; });
+
+// trail, click rings, the sparkle burst
+const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshPhysicalMaterial({ color: "#141413", roughness: 0.3, clearcoat: 1 }), 16);
+scene.add(trail);
+const rings = [...Array(3)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.075, 0.09, 64), new THREE.MeshBasicMaterial({ color: "#141413", transparent: true, toneMapped: false, side: THREE.DoubleSide })); scene.add(m); return m; });
+const burst = new THREE.InstancedMesh(starGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.7, 1.2), toneMapped: false }), 46);
+scene.add(burst);
+const burstDirs = [...Array(46)].map((_, i) => { const a = i * 2.39996, z = (i / 46) * 2 - 1, r = Math.sqrt(1 - z * z); return V(Math.cos(a) * r, Math.sin(a) * r * 0.8 + 0.15, Math.abs(z) * 0.6 + 0.2).normalize().multiplyScalar(0.8 + (i % 5) * 0.18); });
+
+// UI pieces that pop out of the glass
+const plane = (w, h, url) => { const m = new THREE.Mesh(roundedPlane(w, h, Math.min(w, h) * 0.08), uiMat()); if (url) m.material.map = tex(url); m.castShadow = true; m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.5 }); scene.add(m); return m; };
+const stepsP = plane(rects.steps.w * dispPx, rects.steps.h * dispPx);
+const opts = ["t-g4", "t-d31", "t-t8"].map((id, i) => { const r = rects[["g4", "d31", "t8"][i]]; return { r, m: plane(r.w * dispPx, r.h * dispPx, `${PLATES}opt-${id}.png`), at: [196, 226, 256][i] }; });
+const cardP = plane(rects.card.w * phonePx, rects.card.h * phonePx, PLATES + "card.png");
+const chipCal = plane(0.62, 0.62 * 28 / 186, PLATES + "chip-cal.png");
+const chipMail = plane(0.5, 0.5 * 28 / 150, PLATES + "chip-mail.png");
+const proofs = [0, 1, 2].map(() => plane(0.86, 0.86 * 578 / 1072, PLATES + "proof-page.png"));
+const calP = plane(1.15, 1.15 * 360 / 520, PLATES + "calendar.png");
+const statics = [opts[0].m, opts[1].m, opts[2].m, cardP, chipCal, chipMail, proofs[0], calP].map((m) => m.material.map);
+[stepsP, ...opts.map((o) => o.m), cardP, chipCal, chipMail, ...proofs, calP].forEach((m) => (m.renderOrder = 2));
+
+// ---------------------------------------------------------------- post
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(1.5);
+composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+const dof = new BokehPass(scene, camera, { focus: 2, aperture: 0.0025, maxblur: 0.01 });
+composer.addPass(dof);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0, 0.6, 1.0);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------------------------------------------------------------- the story's timeline
+//  A   0-149  home, night: the Mac mini asleep, Blip curled up on top
+//  B 150-299  the airport: you type and send (pf 0-29), then a whip pan home
+//  C 300-389  home: the message lands, Blip wakes, lights on (music starts at 330, one beat = 15 frames)
+//  C2 390-449 the airport: "On it" streams in (pf 30-59, half speed)
+//  D 450-689  home: Blip leaps into the display and books the table (pf 60-299)
+//  E 690-929  the airport: the draft card, your OK, the riser (pf 300-539)
+//  F 930-1049 the airport: done, proof (pf 540-659)
+//  G 1050-1199 home, bright: the Mac mini, the Claude plan line
+//  H 1200-1304 home: lights out, Blip goes back to sleep... and a new message buzzes
+//  END 1305-1409
+const AIR = (f) => (f >= 150 && f < 300) || (f >= 390 && f < 450) || (f >= 690 && f < 1050);
+const pfOf = (f) => (f >= 150 && f < 300 ? clamp(f - 240, 0, 29) : f >= 390 && f < 450 ? 30 + (f - 390) / 2 : f >= 450 && f < 1050 ? f - 390 : -1000);
+const CUTS = [150, 300, 390, 450, 690, 930, 1050, 1305];
+
+// ---------------------------------------------------------------- camera
+const local = (obj, v) => obj.localToWorld(v.clone());
+const PL = (x, y, z) => local(phone, V(x, y, z)), DL = (x, y, z) => local(display, V(x, y, z));
+function setCam(pos, look, fov, focusPt, aperture, shiftX) {
+  camera.position.copy(pos); camera.fov = fov; camera.lookAt(look);
+  camera.setViewOffset(W, H, -shiftX, 0, W, H); camera.updateProjectionMatrix();
+  dof.uniforms.focus.value = camera.position.distanceTo(focusPt || look);
+  dof.uniforms.aperture.value = aperture;
+}
+function track(f, keys) {
+  if (f <= keys[0][0]) return keys[0];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (f <= b[0]) {
+      const t = (b[6] || E.inOut)((f - a[0]) / (b[0] - a[0]));
+      return [f, vlerp(a[1], b[1], t), vlerp(a[2], b[2], t), lerp(a[3], b[3], t), lerp(a[4], b[4], t), lerp(a[5], b[5], t)];
+    }
+  }
+  return keys[keys.length - 1];
+}
+const BLIP_HOME = () => local(mini, V(-0.05, 0.29, 0.12)); // where Blip sits on the Mac mini
+function shots(f) {
+  const bh = BLIP_HOME();
+  if (f < 150) return [
+    [0, V(0.2, 1.0, 5.0), V(1.7, 0.42, 0.25), 30, 0.0015, 260],
+    [149, V(1.0, 0.62, 2.35), bh.clone().add(V(0, 0.12, 0)), 27, 0.003, 260, E.soft],
+  ];
+  if (f < 300) return [
+    [150, PL(-0.6, 0.15, 2.7), PL(0, 0, 0), 30, 0.0026, 260],
+    [205, PL(0.12, -0.35, 1.15), PL(-0.02, -0.6, 0), 26, 0.003, 280, E.soft],
+    [245, PL(0.27, -0.5, 0.52), PL(-0.03, -0.7, 0), 24, 0.0045, 300, E.inOut],
+    [256, PL(0.26, -0.5, 0.48), PL(-0.03, -0.7, 0), 24, 0.0045, 300, E.lin],
+    [270, PL(0.24, 0.36, 0.6), PL(0, 0.38, 0), 24, 0.004, 300, E.inOut],
+    [285, PL(0.2, 0.33, 0.66), PL(0.02, 0.36, 0), 24, 0.004, 300, E.lin],
+    [299, PL(0.2, 0.33, 0.66), PL(3.0, 0.5, 0), 24, 0.004, 300, E.in], // whip pan
+  ];
+  if (f < 390) return [
+    [300, V(2.45, 0.6, 1.75), bh.clone().add(V(0, 0.1, 0)), 26, 0.003, 220],
+    [329, V(2.25, 0.57, 1.55), bh.clone().add(V(0, 0.12, 0)), 26, 0.003, 220, E.lin],
+    [389, V(0.7, 1.5, 4.9), V(2.4, 0.95, -0.3), 30, 0.0012, 260, E.out],
+  ];
+  if (f < 450) return [
+    [390, PL(0.22, 0.33, 0.62), PL(0, 0.34, 0), 24, 0.004, 300],
+    [449, PL(0.1, 0.27, 0.7), PL(0.05, 0.31, 0), 24, 0.004, 300, E.lin],
+  ];
+  if (f < 690) return [
+    [450, V(0.7, 1.45, 4.6), V(2.4, 0.95, -0.3), 30, 0.0014, 260],
+    [505, V(2.2, 1.8, 3.3), DL(-0.95, 0.72, 0), 30, 0.0016, 280, E.inOut],
+    [530, DL(-0.72, 0.5, 1.1), DL(-1.05, 0.74, 0), 28, 0.0022, 280, E.out],
+    [568, DL(-1.3, -0.05, 3.15), DL(0.3, -0.22, 0), 32, 0.0012, 160, E.inOut],
+    [595, DL(-1.15, -0.02, 1.6), DL(-0.6, -0.2, 0), 28, 0.0022, 280, E.inOut],
+    [679, DL(-0.05, -0.32, 1.5), DL(-0.55, -0.24, 0), 28, 0.0022, 280, E.soft],
+    [689, DL(0.02, -0.33, 1.46), DL(-0.55, -0.24, 0), 28, 0.0022, 280, E.lin],
+  ];
+  if (f < 870) return [
+    [690, PL(-1.05, 0.3, 1.9), PL(0, 0.05, 0), 28, 0.002, 120],
+    [750, PL(-0.78, 0.1, 1.75), PL(0, 0, 0), 28, 0.002, 160, E.soft],
+    [782, PL(-0.52, -0.08, 1.62), PL(0.02, -0.16, 0.12), 28, 0.0024, 330, E.out],
+    [842, PL(-0.44, -0.1, 1.48), PL(0.02, -0.16, 0.12), 28, 0.0024, 330, E.lin],
+    [869, PL(-0.62, 0.0, 1.45), PL(0, 0.05, 0), 28, 0.0018, 330, E.inOut],
+  ];
+  if (f >= 1050 && f < 1200) return [
+    [1050, V(-0.3, 1.9, 6.4), V(2.1, 0.85, -0.2), 30, 0.001, 420],
+    [1199, V(0.6, 1.25, 4.5), V(2.1, 0.75, -0.1), 30, 0.0012, 420, E.soft],
+  ];
+  if (f >= 1200 && f < 1305) return [
+    [1200, V(0.6, 1.25, 4.5), V(2.1, 0.75, -0.1), 30, 0.0012, 420],
+    [1252, V(1.1, 0.72, 2.5), bh.clone().add(V(0, 0.1, 0)), 27, 0.0025, 0, E.soft],
+    [1288, V(1.3, 0.62, 2.0), bh.clone().add(V(0, 0.1, 0)), 26, 0.003, 0, E.lin],
+    [1304, bh.clone().add(V(-0.12, 0.12, 0.62)), bh.clone().add(V(0, 0.1, 0)), 26, 0.004, 0, E.in], // snap zoom on its eyes
+  ];
+  return null;
+}
+
+// ---------------------------------------------------------------- Blip's path through Chrome (in product frames)
+const CLICKS = [[130, "url", -380], [195, "g4"], [225, "d31"], [255, "t8"], [285, "cta"]];
+const clickPt = (k, dx = 0) => { const r = rects[k]; return onDisp(r.x + r.w / 2 + dx, r.y + r.h / 2, 0.12); };
+function heroPose(pf) {
+  const start = BLIP_HOME().add(V(0, 0.2, 0));
+  if (pf < 66) return { show: false, pos: start, s: 0, rot: [0, 0, 0] };
+  if (pf < 105) {
+    const t = E.inOut(p(pf, 66, 104)), end = local(display, clickPt("url", -380)), ctrl = vlerp(start, end, 0.45).add(V(0, 1.4, 0.6));
+    const pos = start.clone().multiplyScalar((1 - t) ** 2).add(ctrl.clone().multiplyScalar(2 * (1 - t) * t)).add(end.clone().multiplyScalar(t * t));
+    return { show: true, pos, s: lerp(0.3, 0.2, t), rot: [0, lerp(0.1, display.rotation.y, t), Math.sin(t * Math.PI) * 0.9] };
+  }
+  let prev = CLICKS[0], next = null;
+  for (const c of CLICKS) { if (c[0] <= pf + 5) prev = c; else { next = c; break; } }
+  let pos = clickPt(prev[1], prev[2] || 0);
+  if (next) { const t = E.inOut(clamp((pf - (next[0] - 24)) / 19)); pos = pos.clone().lerp(clickPt(next[1], next[2] || 0), t); pos.z += Math.sin(t * Math.PI) * 0.35; }
+  const press = CLICKS.some(([cf]) => pf >= cf - 1 && pf < cf + 3);
+  const land = pf < 116 ? E.spring(clamp((pf - 105) / 11), 0.3) : 1;
+  return { show: pf < 300, pos: local(display, pos.add(V(0.07, -0.09, 0))), s: 0.2 * (press ? 0.86 : 1) * lerp(1.12, 1, land), rot: [0, display.rotation.y, 0] };
+}
+
+// ---------------------------------------------------------------- one moment of the scene (f may be fractional, for motion blur)
+function pose(obj, pos, rot = [0, 0, 0], s = 1) { obj.position.copy(pos); obj.rotation.set(...rot); obj.scale.setScalar(s); }
+const SLEEP_Z = 1.42;
+const OUTLINE = pathPts.map(([x, y]) => [(x - 100) / 100, -(y - 110) / 100]);
+const restY = (rz, s) => -(Math.min(...OUTLINE.map(([x, y]) => x * Math.sin(rz) + y * Math.cos(rz))) - 0.085) * s;
+function arrange(f) {
+  const air = AIR(Math.floor(f)), pf = pfOf(f);
+  // --- the set and the light
+  phone.position.copy(AIRPORT).add(V(0, Math.sin(f / 30 * Math.PI * 2 / 6) * 0.025, 0)); phone.rotation.set(-0.04, -0.32, 0);
+  phone.updateMatrixWorld(); display.updateMatrixWorld(); mini.updateMatrixWorld();
+  phone.visible = boardM.visible = bokeh.visible = air;
+  boardM.material.map = boardTex[f >= 790 && f < 1050 ? 1 : 0];
+  boardM.material.color.setScalar(f >= 790 && f < 870 && Math.floor(f / 8) % 2 ? 1.0 : 1.35); // FINAL CALL blinks
+  // lights at home: on at 330 (with a flicker), off again at 1206
+  const on = f < 330 ? 0 : f < 338 ? [1, 0.15, 1, 1, 0.6, 1, 1, 1][Math.floor(f - 330)] : f < 1206 ? 1 : 1 - E.soft(p(f, 1206, 1232));
+  if (air) mood("airport", "airport", 0); else if (f >= 1305) mood("day", "day", 0); else mood("night", "day", on);
+  windowM.material.opacity = air ? 0 : 0.42 * (1 - on);
+  // the display powers on with the lights and off with them
+  const scr = air ? 0 : f < 334 ? 0 : f < 1206 ? E.out(p(f, 334, 346)) : 1 - p(f, 1206, 1222);
+  dscreen.material.color.setScalar(scr);
+  // the Mac mini's light: breathing at night, flashing when a message arrives
+  const flash = Math.max(f >= 300 && f < 330 ? Math.exp(-(f - 302) / 6) * (f >= 302 ? 1 : 0) : 0, f >= 1284 && f < 1305 ? Math.exp(-(f - 1284) / 6) : 0);
+  const breathe = 0.55 + 0.45 * Math.sin(f / 30 * Math.PI * 2 / 4);
+  const ledI = on > 0.5 && f < 1206 ? 1 : 0.6 + breathe * 1.2 + flash * 2.2;
+  led.material.color.setRGB(0.24 * ledI, 0.86 * ledI, 0.52 * ledI);
+  ledLight.intensity = (1 - on) * (0.35 * breathe + flash * 1.1);
+  pulses.forEach((m, i) => {
+    const at = (f >= 300 && f < 340 ? 302 : 1284) + i * 7, t = (f - at) / 30;
+    m.visible = !air && t >= 0 && t < 1 && ((f >= 300 && f < 340) || (f >= 1284 && f < 1305));
+    m.scale.setScalar(0.85 + E.out(t) * 3.2); m.material.opacity = (1 - t) * 0.9;
+  });
+  bloom.strength = air ? 0.75 : 0.55 * (1 - on);
+  if (f >= 930 && f < 960) bloom.strength += lerp(0.6, 0, (f - 930) / 30);
+  if (f >= 1305) bloom.strength = 0;
+
+  // --- camera
+  const hp = heroPose(pf);
+  const keys = shots(f);
+  if (keys) {
+    const [, pos, look, fov, ap, shift] = track(f, keys);
+    const follow = pf >= 66 && pf < 120 ? 0.25 * Math.sin(Math.PI * p(pf, 66, 120)) : pf >= 180 && pf < 290 ? 0.3 : 0;
+    const lk = follow ? vlerp(look, hp.pos, follow) : look;
+    setCam(pos, lk, fov, hp.show && pf >= 66 && pf < 300 ? hp.pos : look, ap, shift);
+  } else if (f < 930) {   // the riser: an accelerating orbit around the phone, then everything holds
+    const k = E.in(clamp((Math.min(f, 915) - 870) / 45)), a = lerp(-0.42, 0.62, k), r = lerp(1.55, 1.3, k);
+    setCam(PL(Math.sin(a) * r, k * 0.1, Math.cos(a) * r), PL(0, 0.05, 0), 28, PL(0, 0, 0), 0.0016, 330);
+  } else if (f < 1050) {  // the drop: done, sparkles, the proof flying out
+    const k = E.out(p(f, 930, 1050)), shake = f < 942 ? (1 - (f - 930) / 12) * 0.012 : 0;
+    const pos = vlerp(PL(0.78, 0.12, 1.2), PL(0.3, 0.12, 3.5), k).add(V(Math.sin(f * 2.3) * shake, Math.cos(f * 3.1) * shake, 0));
+    setCam(pos, vlerp(PL(0, 0.05, 0), PL(-0.12, 0.1, 0), k), lerp(28, 30, k), PL(0, 0, 0), lerp(0.002, 0.0012, k), lerp(330, 110, k));
+  } else {                // the end card
+    setCam(V(30, 1.75, 4.2), V(30, 1.75, 0), 30, V(30, 1.75, 0), 0.0006, 0);
+  }
+
+  // --- Blip on the Mac mini: asleep, wakes, stands, leaps; back for the ending, falls asleep, wakes again
+  const bh = BLIP_HOME(), s = 0.3;
+  homeBlip.g.visible = !air && f < 1305 && !(f >= 456 && f < 1050);
+  let st = "sleep", rz = SLEEP_Z, ry = 0.15, hop = 0;
+  if (f >= 312 && f < 1050) {
+    const t = p(f, 318, 334);
+    st = f < 318 ? "o" : f < 345 ? "o" : "idle";
+    rz = SLEEP_Z * (1 - E.out(t)); hop = Math.sin(Math.PI * t) * 0.32;
+    ry = lerp(0.15, -0.45, E.soft(p(f, 340, 360))); // turns to look at the display
+    if (f >= 450) st = "work";
+  } else if (f >= 1050) {
+    const t = E.inOut(p(f, 1212, 1240));
+    st = f < 1120 ? "done" : f < 1226 ? "idle" : "sleep";
+    rz = SLEEP_Z * t; ry = 0.15;
+    if (f >= 1290) { st = "o"; hop = Math.sin(Math.PI * p(f, 1290, 1300)) * 0.12; } // eyes snap open
+  }
+  pose(homeBlip.g, bh.clone().add(V(0, restY(rz, s) + hop, 0)), [0, ry, rz], s);
+  blipState(homeBlip, st, f, 2);
+  // z z z
+  zs.forEach((z, i) => {
+    const sleeping = !air && ((f < 312) || (f >= 1244 && f < 1290));
+    const t = ((f / 30 + i * 0.6) % 1.8) / 1.8;
+    z.visible = sleeping && homeBlip.g.visible;
+    z.position.copy(bh).add(V(0.12 + t * 0.22, 0.2 + t * 0.4, 0.05));
+    z.scale.setScalar(0.06 + t * 0.07); z.material.opacity = Math.sin(Math.PI * t) * 0.9;
+    z.material.color.setScalar(on > 0.5 ? 0.1 : 1);
+  });
+
+  // --- the hero in Chrome, its trail and its clicks
+  hero.g.visible = hp.show && pf >= 66 && pf < 300;
+  if (hero.g.visible) { pose(hero.g, hp.pos, hp.rot, hp.s); blipState(hero, pf >= 288 ? "done" : "work", f, 3); }
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Matrix4(), tf = pf - (i + 1) * 0.9;
+    if (pf >= 70 && pf < 108 && tf >= 66) { const tp = heroPose(tf); const sc = 0.03 * (1 - i / 16) * clamp((108 - pf) / 6); m.compose(tp.pos, new THREE.Quaternion(), V(sc, sc, sc)); }
+    else m.compose(V(0, -50, 0), new THREE.Quaternion(), V(0, 0, 0));
+    trail.setMatrixAt(i, m);
+  }
+  trail.instanceMatrix.needsUpdate = true;
+  rings.forEach((r) => (r.visible = false));
+  CLICKS.filter(([cf]) => pf >= cf && pf < cf + 16).slice(-3).forEach(([cf, k, dx], i) => {
+    const r = rings[i], t = (pf - cf) / 16; r.visible = true;
+    r.position.copy(local(display, clickPt(k, dx || 0).setZ(0.05))); r.rotation.set(0, display.rotation.y, 0);
+    r.scale.setScalar(0.6 + E.out(t) * 2.4); r.material.opacity = 1 - t;
+  });
+
+  // --- the exploded display
+  const sk = E.spring(clamp((pf - 150) / 22), 0.15) * (1 - E.inOut(p(pf, 292, 300)));
+  stepsP.visible = pf >= 126 && pf < 300;
+  const sr = rects.steps;
+  pose(stepsP, local(display, onDisp(sr.x + sr.w / 2, sr.y + sr.h / 2, 0.04 + sk * 0.45)), [0, display.rotation.y, 0], 1 + sk * 0.08);
+  stepsP.material.opacity = clamp((pf - 126) / 6);
+  opts.forEach((o) => {
+    o.m.visible = pf >= o.at && pf < 300;
+    const up = E.out(clamp((pf - o.at) / 8)) * (1 - E.inOut(clamp((pf - o.at - 10) / 16)) * 0.65);
+    pose(o.m, local(display, onDisp(o.r.x + o.r.w / 2, o.r.y + o.r.h / 2, 0.04 + up * 0.32)), [0, display.rotation.y, 0], 1 + up * 0.12);
+  });
+
+  // --- the draft card lifts off the phone, and drops back when you tap Send
+  cardP.visible = pf >= 366 && pf < 472;
+  const ck = E.spring(clamp((pf - 366) / 16), 0.2), cbk = E.inOut(p(pf, 456, 470));
+  pose(cardP, local(phone, onPhone(rects.card.x + rects.card.w / 2, rects.card.y + rects.card.h / 2, 0.05 + ck * 0.22 * (1 - cbk))), [phone.rotation.x + (1 - ck) * 0.3, phone.rotation.y + Math.sin(f / 22) * 0.04, 0], (1 + ck * 0.06) * (1 - cbk * 0.06));
+  cardP.material.opacity = pf < 456 ? 1 : 1 - cbk;
+  needsBlip.g.visible = pf >= 360 && pf < 470;
+  if (needsBlip.g.visible) { const k = E.spring(clamp((pf - 360) / 14), 0.3) * (1 - E.inOut(p(pf, 452, 466))); pose(needsBlip.g, local(phone, V(0.25, 0.06, 0.3)), [0, phone.rotation.y + 0.2, 0.1], 0.13 * Math.max(0.001, k)); blipState(needsBlip, "needs", f, 4); }
+
+  // --- the drop: sparkles, chips, proof cards, the calendar event
+  burst.visible = pf >= 540 && pf < 600;
+  for (let i = 0; i < 46; i++) {
+    const t = clamp((pf - 540) / 50), m = new THREE.Matrix4();
+    const o = local(phone, V(0, 0.15, 0.12)), dir = burstDirs[i].clone().applyQuaternion(phone.quaternion);
+    const sc = 0.5 * (1 - t) * (0.6 + (i % 3) * 0.25);
+    const q = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), t * 5 + i));
+    m.compose(o.add(dir.multiplyScalar(E.out(t) * 1.3)), q, V(sc, sc, sc));
+    burst.setMatrixAt(i, m);
+  }
+  burst.instanceMatrix.needsUpdate = true;
+  const fly = (m, at, to, rot) => {
+    m.visible = pf >= at && pf < 660; const k = E.spring(clamp((pf - at) / 22), 0.15);
+    pose(m, vlerp(local(phone, V(0, 0, 0.06)), local(phone, to.clone().add(V(0, Math.sin((f + at) / 20) * 0.025, 0))), k), [rot[0], phone.rotation.y + rot[1] + Math.sin((f + at) / 30) * 0.05, rot[2]], 0.4 + 0.6 * k);
+    m.material.opacity = clamp((pf - at) / 6);
+  };
+  fly(chipCal, 566, V(-0.82, 0.3, 0.32), [0, 0.18, 0.04]);
+  fly(chipMail, 574, V(-0.74, 0.08, 0.42), [0, 0.2, -0.03]);
+  proofs.forEach((m, i) => fly(m, 582 + i * 6, V(0.74 + i * 0.05, 0.46 - i * 0.43, -0.2 - i * 0.16), [0, -0.38, 0.03 * (i - 1)]));
+  fly(calP, 606, V(-1.12, -0.44, 0.1), [0, 0.3, 0]);
+
+  // --- the end: Blip spins in
+  endBlip.g.visible = f >= 1303;
+  if (endBlip.g.visible) {
+    const k = E.spring(clamp((f - 1305) / 30), 0.25), spin = (1 - E.out(clamp((f - 1305) / 40))) * Math.PI * 4;
+    pose(endBlip.g, V(30.03, 2.18 + (1 - k) * 1.0, 0), [0, spin, 0], 0.44 * Math.max(0.01, k));
+    blipState(endBlip, "idle", f, 30);
+  }
+  return hp;
+}
+
+// ---------------------------------------------------------------- the 2D layer
+// Two type speeds: a quick masked slide for functional lines (12-15 frames, strong ease-out, 3-frame stagger),
+// and slower expressive entrances for the hero beats ("wakes", "Done.", the wordmark). Every line is fully
+// readable on a beat (15 frames), and nothing moves while it's being read.
+const sups = [...document.querySelectorAll(".sup")], stamps = [...document.querySelectorAll(".stamp")];
+const cards = Object.fromEntries([...document.querySelectorAll(".tc")].map((c) => [c.dataset.card, c]));
+const lines = (el) => [...el.querySelectorAll(":scope > .ln > span")];
+const slide = (s, k, kout = 0) => (s.style.transform = `translateY(${(1 - k) * 110 - kout * 110}%)`);
+function drawCard(id, t) {
+  Object.entries(cards).forEach(([k, c]) => (c.style.display = k === id ? "flex" : "none"));
+  if (!id) return;
+  const c = cards[id], ls = lines(c);
+  if (id === "wake") {
+    slide(ls[0], E.out(clamp(t / 15)));
+    slide(ls[1], E.out(clamp((t - 8) / 22)));
+    const w = lerp(200, 720, E.inOut(clamp((t - 10) / 26)));   // the word wakes up: thin to bold
+    const wk = c.querySelector(".wk"); wk.style.fontVariationSettings = `"wght" ${w}`; wk.style.fontWeight = Math.round(w);
+  } else if (id === "done") {
+    const big = ls[0], k = E.out(clamp(t / 30));
+    big.style.transform = `scale(${lerp(1.16, 1, k)})`; big.style.filter = `blur(${(1 - k) * 26}px)`; big.style.opacity = clamp(t / 7);
+    slide(ls[1], E.out(clamp((t - 24) / 14)));
+  } else ls.forEach((s, i) => slide(s, E.out(clamp((t - i * 3) / 12))));
+}
+function overlay(f, hp) {
+  document.getElementById("stage").style.background = f >= 1305 ? "#faf9f6" : "#0c0d10";
+  document.getElementById("flash").style.opacity = f >= 930 && f < 944 ? 1 - E.out((f - 930) / 14) : 0;
+  document.getElementById("endt").style.display = f >= 1305 ? "" : "none";
+  // the end card: the wordmark letter by letter (expressive), then the lines (functional)
+  [...document.querySelectorAll("#e1 .ln > span")].forEach((s, i) => { const k = E.out(clamp((f - 1316 - i * 3) / 20)); s.style.transform = `translateY(${(1 - k) * 100}%)`; s.style.filter = `blur(${(1 - k) * 10}px)`; });
+  [["#e2", 1338], ["#e3", 1350]].forEach(([id, a]) => slide(document.querySelector(id), E.out(clamp((f - a) / 14))));
+  const u = document.querySelector("#e4"), uk = E.out(clamp((f - 1360) / 14)); u.style.opacity = clamp((f - 1360) / 6); u.style.transform = `translateY(${(1 - uk) * 18}px)`;
+  sups.forEach((cp) => {
+    const a = Number(cp.dataset.in), o = Number(cp.dataset.out);
+    cp.style.display = f >= a - 1 && f < o + 12 ? "" : "none";
+    lines(cp).forEach((s, i) => slide(s, E.out(clamp((f - a - i * 3) / 15)), E.in(clamp((f - o - i * 2) / 9))));
+  });
+  stamps.forEach((sp) => {
+    const a = Number(sp.dataset.in), o = Number(sp.dataset.out), k = E.out(clamp((f - a) / 10)) * (1 - E.in(clamp((f - o) / 7)));
+    sp.style.display = f >= a && f < o + 7 ? "" : "none";
+    sp.style.opacity = k; sp.style.transform = `translateY(${(1 - k) * 10}px)`;
+  });
+  // the match cut from Blip's last click to the airport
+  const wipe = document.getElementById("wipe");
+  if (f >= 680 && f < 702) {
+    const sp = hp.pos.clone().project(camera);
+    const cx = f < 690 ? (sp.x * 0.5 + 0.5) * W : W * 0.62, cy = f < 690 ? (0.5 - sp.y * 0.5) * H : H / 2;
+    const rad = f < 690 ? lerp(20, 2300, E.in(p(f, 680, 690))) : 2300;
+    Object.assign(wipe.style, { display: "", left: `${cx - rad}px`, top: `${cy - rad}px`, width: `${rad * 2}px`, height: `${rad * 2}px`, opacity: f < 690 ? 1 : 1 - E.out(p(f, 690, 702)) });
+  } else wipe.style.display = "none";
+}
+
+// ---------------------------------------------------------------- draw frame f: several moments across the shutter, averaged (motion blur)
+// film frame -> a title card, or a story frame of the 3D timeline
+const segOf = (F) => SEGS.find((g) => F >= g.at && F < g.at + g.len) || SEGS[SEGS.length - 1];
+async function seek3d(F, samples = 1) {
+  const g = segOf(Math.round(F));
+  drawCard(g.card, Math.round(F) - g.at);
+  if (g.card) return;
+  const f = g.from + Math.round(F) - g.at, first = f === g.from;
+  const n = f, pad = (x) => String(x).padStart(3, "0");
+  const pf = Math.round(pfOf(n));
+  pscreen.material.map = tex(`${PLATES}phone-${pad(clamp(pf, 0, 659))}.png`);
+  dscreen.material.map = tex(`${PLATES}disp-${pad(n >= 1050 ? 299 : clamp(pf, 60, 299))}.png`);
+  stepsP.material.map = tex(`${PLATES}steps-${pad(clamp(pf, 126, 299))}.png`);
+  await Promise.all([pscreen.material.map, dscreen.material.map, stepsP.material.map].map(loaded));
+  [pscreen, dscreen, stepsP].forEach((m) => (m.material.needsUpdate = true));
+  const k = CUTS.includes(n) || first ? 1 : samples;
+  for (let s = 0; s < k; s++) {
+    arrange(k === 1 ? n : n + (s / (k - 1) - 0.5) * 0.5);
+    composer.render();
+    out.globalAlpha = 1 / (s + 1);
+    out.drawImage(renderer.domElement, 0, 0, W, H);
+  }
+  out.globalAlpha = 1;
+  overlay(n, arrange(n));
+}
+
+window.FRAMES = FRAMES;
+window.seek3d = seek3d;
+window.ready3d = Promise.all(statics.map(loaded)).then(() => true);
+if (!location.search.includes("render")) {
+  let f = 0; const loop = async () => { await seek3d(f); f = (f + 1) % FRAMES; requestAnimationFrame(loop); };
+  window.ready3d.then(loop);
+}
+</script>
+</body>
+</html>

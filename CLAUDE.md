@@ -510,3 +510,25 @@ To test end to end without the UI, call `POST /api/send` with the `blip=<code>` 
 10. a permanent email address for the agent
 11. built-in OAuth connectors (Gmail, Drive and so on; today bots use the browser)
 12. the X integration
+
+## Blip.app: one download, nothing to install (2026-12-05)
+
+- **Goal (done in code):** "Download for Mac → drag Blip into Applications → open → setup screens". No Terminal, Homebrew, Xcode tools, Node or Chrome.
+- **Build:** `zsh scripts/build-app.sh arm64|x64` → `dist-mac/<arch>/Blip.app` + `Blip-<arch>.dmg` (fixed names: the site and README link `github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-<arch>.dmg`). `dist-mac` is git-ignored.
+  - One app per chip type: Claude's engine (`claude-agent-sdk-darwin-<arch>`) is 256 MB each. Sizes: arm64 dmg 197 MB, x64 207 MB.
+  - `npm ci --omit=dev --omit=peer --cpu --os=darwin` (geist's peer `next` was 300 MB). Node is lipo-thinned from the universal `/usr/local/bin/node` (or `BLIP_NODE`).
+  - Helpers (`blip-input`, `blip-macdata`) are prebuilt; `native.ts` uses a prebuilt helper when its source isn't there.
+  - **ffmpeg** is built from ffmpeg.org's official source by `scripts/build-ffmpeg.sh` (7.1.1, sha256-checked, cached in `dist-mac/cache/ffmpeg-<arch>`, x64 cross-compiled). `--disable-autodetect`, Apple frameworks only, `--disable-iconv`: **no libx264 or libopus**. `bins.ts` picks encoders: `h264Args` (libx264, else `h264_videotoolbox -allow_sw 1`), `opusArgs` (libopus, else native `opus -strict -2 -ar 48000`); `remote.ts`'s software fallback only runs with libx264. **Never download a third-party static ffmpeg** (the safety check refused it).
+  - **cloudflared:** the official release tgz, cached in `dist-mac/cache`. `BLIP_NO_DOWNLOADS=1` skips both.
+  - `BLIP_SIGN` / `BLIP_NOTARY_PROFILE` sign (hardened runtime + entitlements: jit, unsigned memory, library validation off, apple-events) and notarize. Needs the user's Apple Developer ID ($99/yr); until then downloads need **System Settings → Privacy & Security → Open Anyway**.
+- **Runtime:**
+  - `config.IN_APP_BUNDLE` (ROOT inside `*.app/Contents/Resources/`) → `DATA_ROOT` = `~/Library/Application Support/Blip`; `.env` is created from `.env.example` on first start; backups go to `DATA_ROOT/backups`.
+  - `bins.findBin()`: the app's own `bin/` first, then Homebrew and PATH (screen, voice, mac, reach, health).
+  - **Browser (`browser.ts`):** Chrome if installed; otherwise Playwright's Chromium is downloaded once in the background into `data/browsers` (`ensureBrowser()` at startup) and the bots get `--browser chromium --executable-path`. `BLIP_IGNORE_CHROME` / `BLIP_NO_BROWSER_DOWNLOAD` for tests. PDFs (`pages.ts`) use the same browser.
+  - **The service:** `SMAppService.agent("com.blip.app.agent.plist")` (in `Contents/Library/LaunchAgents`, `BundleProgram` + `--serve`), registered on first open; falls back to a legacy `~/Library/LaunchAgents` plist. `Blip --serve` execs the bundled Node (PATH = app bin first, log to `logs/blip.log`), so popups should name "Blip". Running from the dmg (`/Volumes/`, AppTranslocation) shows "drag me into Applications" and quits. `Blip --uninstall` removes the service.
+  - **Setup screens (`SetupFlow` in `app.js`, `setup.ts`):** shown on the Mac (not on phones) until `setupDone`. Welcome → Connect Claude (`claude auth login --claudeai` from the bundled engine with `BROWSER=/usr/bin/true`: the app shows the link, the user pastes the code; or an API key) → Let Blip use this Mac (`/setup/mail` + `/check-mac`, whitelisted panes via `/setup/pane`, "I turned them on" restarts via `/setup/restart`, which only exits when run as the service) → Sign in to your sites (`openBotBrowser`) → Put Blip on your phone (Cloudflare link + QR, full access on by default). Endpoints: `GET /api/setup/status`, `POST /setup/claude/start|code`, `/setup/pane`, `/setup/mail`, `/setup/browser`, `/setup/restart`.
+  - When bundled, health skips the command-line-tools and voice checks.
+- **Site:** hero "Download for Mac" (Apple logo) + "Intel Mac?"; WebGL GPU check swaps to the x64 link on Intel Macs. The install section is "Download, drag, done." (4 steps) with the curl line as a developer note. README's install is the download, with source install in a `<details>`.
+- **Tested (2026-12-05):** both bundles built; under `env -i` with PATH=/usr/bin:/bin the arm64 app answered a real chat (29×31 → 899) on the Claude login, `/api/setup/status` says `bundled: true`; x64 answered under Rosetta; `Blip --serve` works; the Chromium fallback downloads and is used; the setup screens were clicked through with Playwright; the sign-in link comes back from `/setup/claude/start`. Unit test `app-bundle.test.mjs` (69 tests in all).
+- **Not tested yet:** SMAppService and popups naming "Blip" on a clean Mac user account, a full Claude sign-in by pasted code, bots browsing with the downloaded Chromium, signing/notarizing.
+- **Not done:** speech-to-text (whisper) in the bundle (voice checks are hidden when bundled), auto-update, the GitHub Release upload (the user does it), domain (`blipai.xyz` suggested).

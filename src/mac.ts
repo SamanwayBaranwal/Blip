@@ -2,13 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { findBin } from "./bins.js";
 import { config } from "./config.js";
 import { screenPoints as cachedScreenPoints } from "./screen.js";
 
 // Native Mac control ("computer use") with screencapture + cliclick. Coordinates the model sees are
 // pixels in the downscaled screenshot; we convert them to screen points before clicking.
 const run = promisify(execFile);
-const CLICLICK = ["/opt/homebrew/bin/cliclick", "/usr/local/bin/cliclick"].find((p) => fs.existsSync(p)) ?? "cliclick";
+const CLICLICK = findBin("cliclick") ?? "cliclick";
 const SHOT_MAX = 1280;
 let scale = 1;
 

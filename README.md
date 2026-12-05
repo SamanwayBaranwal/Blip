@@ -21,31 +21,32 @@ It lives on your Mac and does the real work. You message it from your phone, fro
 
 ## Make your Blip ready
 
-Ten steps, about 15 minutes, done **once**. You give Blip everything it needs from your Mac at the start, so it never has to stop and ask the Mac for a permission later.
+Download, drag, done. About 10 minutes, **once**. Nothing else to install: no Terminal, no Homebrew, no Chrome, no developer tools.
 
-**Before you install (5 minutes)**
+1. **Get a Mac that stays on.** A Mac mini or an old MacBook, plugged in, macOS 13 or later. Bought a Mac mini for OpenClaw? Blip runs next to it.
+2. **Download Blip.** [**Download for Mac (Apple Silicon)**](https://github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-arm64.dmg) · [Intel Mac](https://github.com/SamanwayBaranwal/blip/releases/latest/download/Blip-x64.dmg)
+3. **Drag Blip into Applications**, then open it. If macOS says it can't check the app, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. Click **Allow** if macOS asks to let Blip run in the background.
+4. **Follow the four setup screens** in the Blip window:
+   - **Connect Claude.** Click *Sign in with Claude*, sign in, copy the code the page shows and paste it back. Or paste an Anthropic API key.
+   - **Let Blip use this Mac.** Click *Allow access*, then **Allow** on the Calendars, Reminders, Contacts and Mail popups. Turn on **Blip** in *Screen & System Audio Recording* and *Accessibility*, then click *I turned them on*.
+   - **Sign in to your sites.** Blip's own browser opens. Sign in once to what your bots will use (Gmail, X, your work tools), then close it.
+   - **Put Blip on your phone.** Scan the QR code, add Blip to your Home Screen (iPhone: *Share → Add to Home Screen*) and allow notifications. Leave *full access* on so your bots work without approval cards; payments, protected files and your "Ask first" rules still ask.
+5. **Message it from your phone.** Keep the Mac plugged in. Blip starts by itself after a restart.
 
-1. **Get a Mac that stays on.** A Mac mini or an old MacBook, plugged in. Bought a Mac mini for OpenClaw? Blip installs on the same one, in its own folder, next to it. No screen on it? Do the setup through Screen Sharing from another Mac.
-2. **Install the basics:** [Google Chrome](https://www.google.com/chrome/), then [Homebrew](https://brew.sh). Homebrew also installs Apple's free developer tools, so it takes a while and needs about 10 GB free; plan for about 20 GB free in total.
+To keep it running through power cuts: **System Settings → Energy** (on a MacBook: **Battery → Options**) → turn on *Prevent automatic sleeping* and *Start up automatically after a power failure*.
 
-   ```bash
-   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-   ```
-3. **Run the install line.** It installs everything else (Node.js, ffmpeg, speech-to-text, the Cloudflare tunnel), starts Blip in `~/Blip`, and starts the walkthrough for steps 4 to 10.
+<details>
+<summary><b>Install from source instead (developers)</b></summary>
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh
-   ```
+Needs [Google Chrome](https://www.google.com/chrome/) and [Homebrew](https://brew.sh) (about 20 GB free). The install line puts Blip in `~/Blip`, installs Node.js, ffmpeg, speech-to-text and the Cloudflare tunnel, and runs a walkthrough in Terminal (`./blip.sh ready`) with the same steps as the setup screens, plus keeping the Mac awake. With a source install, the permissions below are for **node** instead of **Blip**.
 
-**The walkthrough (10 minutes, in the same Terminal window)**
+```bash
+curl -fsSL https://raw.githubusercontent.com/SamanwayBaranwal/blip/main/install.sh | zsh
+```
 
-4. **Connect Claude.** Sign in to [Claude Code](https://claude.com/claude-code) once (the walkthrough installs it if needed), or add an Anthropic API key in the app.
-5. **Keep the Mac awake.** One yes, and your Mac password: the Mac never sleeps while plugged in, and it turns back on by itself after a power cut. If FileVault is off, it can also log in by itself, so Blip comes back without you. With FileVault on, log in once after a power cut.
-6. **Allow Calendar, Reminders, Contacts and Mail.** Mail opens once, then four popups appear: **Calendars**, **Reminders**, **Contacts**, and "**node** wants to control **Mail**". Click **Allow** on each one.
-7. **Allow the screen and the mouse.** Two System Settings panes open. Turn on **node** in **Screen & System Audio Recording** and in **Accessibility** (on newer macOS this pane may be called **Device Control and Data Access**). Not in the list? Click **+**, press **Cmd+Shift+G**, paste the path the walkthrough shows, and click **Open**. Blip restarts and checks every permission, with a fix for anything that's missing.
-8. **Sign in to your sites.** A Chrome window opens with Blip's own browser. Sign in once to what your bots will use (Gmail, Google Calendar, X, your work tools), so they never hit a login page later, then close the window.
-9. **Put Blip on your phone.** Choose your link: Cloudflare (no account) or Tailscale (a link that never changes). Scan the QR code, add Blip to your Home Screen (iPhone: *Share → Add to Home Screen*), open it, and allow notifications.
-10. **Choose full access.** Your bots then work without approval cards. Payments, protected files and your own "Ask first" rules still ask: that's the safety net.
+Build the app yourself: `zsh scripts/build-app.sh arm64` (or `x64`) makes `dist-mac/<arch>/Blip-<arch>.dmg`.
+
+</details>
 
 ### Every permission, in one place
 
@@ -54,11 +55,11 @@ Ten steps, about 15 minutes, done **once**. You give Blip everything it needs fr
 | Popup: **Calendars** | Allow | Read your day, add events |
 | Popup: **Reminders** | Allow | Read and add reminders |
 | Popup: **Contacts** | Allow | Look people up |
-| Popup: "**node** wants to control **Mail**" | Allow | Read new mail (only while Mail is open) |
+| Popup: "**Blip** wants to control **Mail**" | Allow | Read new mail (only while Mail is open) |
 | Popup: "find devices on your **local network**" | Allow | Only appears if your phone uses the home Wi-Fi link |
-| System Settings → Privacy & Security → **Screen & System Audio Recording** | Turn on **node** | See the screen, remote control, teach by showing |
-| System Settings → Privacy & Security → **Accessibility** | Turn on **node** | Move the mouse and type for you |
-| System Settings → General → **Login Items & Extensions** | Keep **node** on (macOS says "Background Items Added") | Blip starts by itself after a restart |
+| System Settings → Privacy & Security → **Screen & System Audio Recording** | Turn on **Blip** | See the screen, remote control, teach by showing |
+| System Settings → Privacy & Security → **Accessibility** | Turn on **Blip** | Move the mouse and type for you |
+| System Settings → General → **Login Items & Extensions** | Keep **Blip** on (macOS says "Background Items Added") | Blip starts by itself after a restart |
 | System Settings → General → **Login Items** | Add **Mail** (optional) | Mail stays open, so Blip can read it after a restart |
 | Phone: **Notifications** | Allow, after adding Blip to the Home Screen | Approval cards and results reach you |
 
@@ -70,7 +71,7 @@ When a bot wants to do something that matters, it shows a card in the chat and o
 
 - **Your choices:** **Allow once**, **Allow for this task**, **Always allow for this bot**, or **Deny**. On Android and in desktop browsers you can answer right on the notification; on iPhone, tap it and answer in the app.
 - **By default**, sending, paying, deleting, booking and accepting always ask. Everything else is checked by Auto Review.
-- **With full access** (step 10), most cards go away. These always ask, whatever you choose:
+- **With full access** (the last setup screen), most cards go away. These always ask, whatever you choose:
   - payments
   - protected files (keys, `.env`, `~/.ssh`, Blip's own data and code)
   - your own **Ask first** rules (Settings → Rules)
@@ -80,7 +81,7 @@ When a bot wants to do something that matters, it shows a card in the chat and o
 - **Clicks and typing in the browser or on the Mac** are never "Always allow", only "Allow for this task", so a standing approval can never leak something later.
 - A card nobody answers reminds you after 10 and 60 minutes, so nothing stalls quietly.
 
-That's it. Run `~/Blip/blip.sh ready` again any time to re-check everything (finished steps are skipped), and run the install line again to update Blip. Every detail is in [Set up on a new Mac](docs/GUIDE.md#set-up-on-a-new-mac). Optional extras in the app: give Blip [its own email](docs/GUIDE.md), and add your email in **Set up** so a new Cloudflare link always reaches you.
+That's it. To re-check permissions any time, open **Settings → This Mac → Check Mac access**. To update, download the new version and drag it into Applications again (source install: run the install line again). Every detail is in [Set up on a new Mac](docs/GUIDE.md#set-up-on-a-new-mac). Optional extras in the app: give Blip [its own email](docs/GUIDE.md), and add your email in **Set up** so a new Cloudflare link always reaches you.
 
 ## Why Blip
 
@@ -156,11 +157,13 @@ More in [Security notes](docs/GUIDE.md#security-notes).
 
 **Is it free?** Yes: open source under MIT. It runs on your Claude plan, or on an API key with a daily spending limit.
 
-**Which Mac?** Any Mac that can stay on, Apple Silicon or Intel. A Mac mini is ideal.
+**Which Mac?** Any Mac that can stay on, with macOS 13 or later, Apple Silicon or Intel. A Mac mini is ideal.
 
-**Already running another agent on that Mac mini?** Blip installs into its own folder (`~/Blip`) as its own background service, so you can try it alongside.
+**Already running another agent on that Mac mini?** Blip keeps its data in its own folder (`~/Library/Application Support/Blip`) and runs as its own background service, so you can try it alongside.
 
-**Do I need the App Store?** No. The phone app installs from the browser.
+**Do I need the App Store?** No. The Mac app is a download from this page, and the phone app installs from the browser.
+
+**What's inside the download?** Everything Blip needs: Node.js, Claude's engine, ffmpeg (built from ffmpeg.org's source) and Cloudflare's tunnel. Without Google Chrome, Blip downloads its own browser once. Voice messages need the source install for now.
 
 ## Contributing
 

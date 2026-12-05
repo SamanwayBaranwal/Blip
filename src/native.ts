@@ -20,7 +20,8 @@ export function buildHelper(source: string, name: string): Promise<string | unde
     const src = path.join(ROOT, "mac-app", `${source}.swift`);
     const bin = helperPath(name);
     try {
-      if (fs.existsSync(bin) && fs.statSync(bin).mtimeMs >= fs.statSync(src).mtimeMs) return bin;
+      // Blip.app ships its helpers prebuilt and without their source: use them as they are.
+      if (fs.existsSync(bin) && (!fs.existsSync(src) || fs.statSync(bin).mtimeMs >= fs.statSync(src).mtimeMs)) return bin;
       // Without the command line tools, /usr/bin/swiftc pops up an install dialog: check first, never surprise.
       await run("/usr/bin/xcode-select", ["-p"]);
       fs.mkdirSync(path.dirname(bin), { recursive: true });

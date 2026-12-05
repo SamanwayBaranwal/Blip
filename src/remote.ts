@@ -8,6 +8,7 @@ import { buildHelper, helperPath } from "./native.js";
 import { noteInput } from "./teach.js";
 import * as mac from "./mac.js";
 import * as screen from "./screen.js";
+import { ffmpegHas } from "./bins.js";
 
 // Remote desktop in the style of Chrome Remote Desktop: one WebSocket per viewer carries
 //   • video out: the screen as hardware-encoded H.264 (VideoToolbox), one frame per message, decoded on the
@@ -213,7 +214,7 @@ function startEncoder(enc: Encoder, device: string, w: number, fps: number, kbps
     if (enc.proc !== proc) return;
     enc.proc = undefined;
     // The hardware encoder can be unavailable (some Macs, some sessions): fall back to software once.
-    if (hardware && !gotFrame && enc.viewers.size) {
+    if (hardware && !gotFrame && enc.viewers.size && ffmpegHas(screen.ffmpegPath()!, "libx264")) {
       console.error("Hardware video encoder failed, using software:", enc.error);
       return startEncoder(enc, device, w, fps, kbps, false);
     }

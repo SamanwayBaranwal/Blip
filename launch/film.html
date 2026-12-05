@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Blip launch film</title>
+<!--
+  Blip's 30-second launch film, as a web page. Every frame is a pure function of the frame number (seek(f)),
+  so render.mjs can screenshot frames 0..899 at 1920x1080 and ffmpeg stitches them (30 fps, 120 BPM: one beat
+  = 15 frames). Open this file in a browser to watch it play live. Storyboard: reports/Blip 30 second launch video.md
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; background: #0f0f0e; }
+  body.live { display: grid; place-items: center; min-height: 100vh; }
+  body.live #stage { transform-origin: center; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #faf9f6; font-family: "Geist", -apple-system, sans-serif; color: #141413; -webkit-font-smoothing: antialiased; }
+  .abs { position: absolute; }
+  #world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+
+  /* brand tiles */
+  .tile { position: absolute; border-radius: 64px; }
+
+  /* ---------- the mascot ---------- */
+  .m { display: block; line-height: 0; }
+  .m svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .m .bd { fill: var(--body, #141413); stroke: var(--body, #141413); }
+  .m .ink { fill: var(--ink, #fff); }
+  .m .hl { fill: var(--body, #141413); }
+  .m .inks { stroke: var(--ink, #fff); fill: none; stroke-width: 4; stroke-linecap: round; }
+  .m .ck { fill: rgba(255, 138, 160, 0.55); }
+  .m .bang rect { fill: #f2a93b; } .m .bang path { fill: #141413; }
+  .m .spark { fill: #141413; }
+  .m .eh, .m .mo-o, .m .mo-big, .m .bang, .m .spark-g { display: none; }
+  .m[data-s="work"] .mo-smile, .m[data-s="needs"] .mo-smile, .m[data-s="done"] .mo-smile { display: none; }
+  .m[data-s="work"] .mo-o, .m[data-s="needs"] .mo-o { display: inline; }
+  .m[data-s="needs"] .bang { display: inline; }
+  .m[data-s="done"] .eo { display: none; }
+  .m[data-s="done"] .eh, .m[data-s="done"] .mo-big, .m[data-s="done"] .spark-g { display: inline; }
+
+  /* ---------- phone ---------- */
+  .phone { position: absolute; left: 200px; top: 300px; width: 300px; height: 650px; border-radius: 48px; background: #141413; padding: 9px; box-sizing: border-box; box-shadow: 0 40px 70px -30px rgba(20, 20, 19, 0.45); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 40px; background: #ffffff; overflow: hidden; }
+  .sb { height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 11px; font-weight: 600; }
+  .sb i { display: inline-block; width: 15px; height: 8px; border-radius: 2px; border: 1.3px solid #141413; margin-left: 4px; }
+  .hd { height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border-bottom: 1px solid #eeece7; }
+  .av { width: 30px; height: 30px; border-radius: 50%; background: #f3f1ec; border: 1px solid #e3e0d9; display: grid; place-items: center; flex: none; overflow: visible; }
+  .av .m { width: 22px; height: 26px; }
+  .hd b { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .hd span { display: block; font-size: 10.5px; color: #87857f; }
+  .hd span.wait { color: #d48a12; }
+  .thread { position: absolute; left: 0; right: 0; top: 78px; bottom: 62px; overflow: hidden; }
+  .tin { position: absolute; left: 0; right: 0; top: 0; padding: 12px 13px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .day { text-align: center; font-size: 10px; color: #a3a19b; }
+  .pill { align-self: flex-end; max-width: 84%; background: #f1efea; padding: 8px 12px; border-radius: 16px 16px 5px 16px; font-size: 12px; line-height: 1.4; }
+  .bot { display: flex; gap: 7px; font-size: 12px; line-height: 1.45; }
+  .bot .av { width: 22px; height: 22px; }
+  .bot .av .m { width: 15px; height: 18px; }
+  .run { border-left: 1.5px solid #e7e4dd; margin-left: 10px; padding: 2px 0 2px 12px; display: grid; gap: 6px; }
+  .rh { font-size: 11.5px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .rh small { font-weight: 400; color: #87857f; font-family: "Geist Mono", monospace; font-size: 10px; }
+  .st { display: flex; gap: 7px; align-items: center; font-size: 10.5px; color: #4a4945; }
+  .tk { width: 12px; height: 12px; border-radius: 50%; border: 1.3px solid #d6d3cc; flex: none; display: grid; place-items: center; box-sizing: border-box; }
+  .tk.on { background: #141413; border-color: #141413; }
+  .tk.on::after { content: ""; width: 5px; height: 3px; border: 1.4px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(0.5px, -0.5px); }
+  .tk.spin { border-color: #141413; border-top-color: transparent; }
+  .card { border: 1px solid #f0c77f; box-shadow: 0 0 0 3px rgba(242, 169, 59, 0.12); border-radius: 14px; padding: 11px 12px; display: grid; gap: 6px; background: #fff; overflow: hidden; }
+  .card .k { font-size: 9.5px; color: #87857f; display: flex; gap: 5px; align-items: center; }
+  .card .k::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #f2a93b; }
+  .card b { font-size: 12.5px; }
+  .card .meta { font-size: 10px; color: #87857f; }
+  .card .body { font-size: 11px; color: #4a4945; background: #faf9f6; border: 1px solid #eeece7; border-radius: 9px; padding: 7px 9px; line-height: 1.4; }
+  .btns { display: flex; gap: 6px; }
+  .btns span { font-size: 11px; font-weight: 500; padding: 6px 13px; border-radius: 99px; border: 1px solid #e7e4dd; position: relative; }
+  .btns .send { background: #141413; color: #fff; border-color: #141413; }
+  .tap { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(20, 20, 19, 0.22); }
+  .answered { font-size: 10.5px; color: #4a4945; display: flex; gap: 6px; align-items: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-left: 29px; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; font-size: 10px; padding: 5px 8px 5px 5px; border: 1px solid #e7e4dd; border-radius: 9px; background: #fff; }
+  .chip i { width: 14px; height: 14px; border-radius: 4px; }
+  .proof { margin-left: 29px; display: flex; gap: 5px; }
+  .proof > div { width: 66px; height: 44px; border-radius: 7px; border: 1px solid #e7e4dd; overflow: hidden; position: relative; background: #f6f5f1; }
+  .proof > div > .pg { transform: scale(0.0625); transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+  .composer { position: absolute; left: 10px; right: 10px; bottom: 12px; min-height: 38px; border: 1px solid #e3e0d9; border-radius: 19px; background: #fff; display: flex; align-items: flex-end; padding: 6px 6px 6px 12px; box-sizing: border-box; font-size: 11.5px; line-height: 1.4; gap: 6px; }
+  .composer .txt { flex: 1; padding: 3px 0; }
+  .composer .ph { color: #a3a19b; }
+  .composer .go { width: 26px; height: 26px; border-radius: 50%; background: #141413; flex: none; display: grid; place-items: center; }
+  .composer .go::after { content: ""; width: 6px; height: 6px; border-left: 1.8px solid #fff; border-top: 1.8px solid #fff; transform: rotate(45deg) translate(1px, 1px); }
+  .notif { position: absolute; left: 10px; right: 10px; top: 40px; background: rgba(255, 255, 255, 0.92); border: 1px solid #e7e4dd; border-radius: 16px; padding: 9px 11px; display: flex; gap: 9px; align-items: center; box-shadow: 0 12px 30px -12px rgba(20, 20, 19, 0.3); font-size: 11px; line-height: 1.35; z-index: 3; }
+  .notif .av { width: 28px; height: 28px; }
+
+  /* ---------- Mac display + browser ---------- */
+  .display { position: absolute; left: 640px; top: 190px; width: 1100px; height: 690px; border-radius: 24px; background: #141413; padding: 14px; box-sizing: border-box; box-shadow: 0 50px 80px -40px rgba(20, 20, 19, 0.45); }
+  .neck { position: absolute; left: 1130px; top: 880px; width: 120px; height: 66px; background: #dcd9d1; }
+  .foot { position: absolute; left: 1040px; top: 944px; width: 300px; height: 14px; border-radius: 8px; background: #d2cfc7; }
+  .dscreen { position: relative; width: 100%; height: 100%; border-radius: 12px; background: #fff; overflow: hidden; }
+  .tabs { height: 38px; background: #efede8; display: flex; align-items: flex-end; gap: 8px; padding: 0 14px; }
+  .dots { display: flex; gap: 7px; align-self: center; margin-right: 10px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; background: #d8d5ce; }
+  .tab { background: #fff; border-radius: 10px 10px 0 0; padding: 8px 16px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .tab i { width: 13px; height: 13px; border-radius: 4px; background: #c2410c; }
+  .bar { height: 46px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid #eeece7; }
+  .url { flex: 1; height: 30px; border-radius: 15px; background: #f3f1ec; display: flex; align-items: center; padding: 0 14px; font-size: 13.5px; color: #4a4945; font-family: "Geist", sans-serif; }
+  .url .caret { display: inline-block; width: 1.5px; height: 15px; background: #141413; margin-left: 1px; }
+  .page { position: absolute; left: 0; right: 0; top: 84px; bottom: 0; background: #fffdf9; }
+  .pg { width: 1072px; height: 578px; position: relative; font-family: "Geist", sans-serif; }
+  .pg .hero { height: 150px; background: #1f1a17; color: #fff; padding: 34px 48px; box-sizing: border-box; }
+  .pg .hero b { display: block; font-size: 34px; letter-spacing: -0.02em; font-weight: 600; }
+  .pg .hero span { font-size: 15px; opacity: 0.7; }
+  .pg .form { padding: 30px 48px; display: grid; gap: 22px; }
+  .pg .row { display: flex; align-items: center; gap: 12px; }
+  .pg .lab { width: 110px; font-size: 14px; color: #87857f; }
+  .pg .opt { padding: 10px 18px; border-radius: 10px; border: 1px solid #e3e0d9; font-size: 15px; background: #fff; }
+  .pg .opt.sel { background: #141413; color: #fff; border-color: #141413; }
+  .pg .cta { padding: 12px 26px; border-radius: 99px; background: #c2410c; color: #fff; font-size: 15px; font-weight: 600; width: max-content; }
+  .pg .ok { display: flex; gap: 10px; align-items: center; padding: 14px 18px; border-radius: 12px; background: #ecfdf3; color: #166534; font-size: 16px; font-weight: 600; width: max-content; }
+  .pg .ok i { width: 20px; height: 20px; border-radius: 50%; background: #22c55e; }
+  .steps { position: absolute; right: 18px; bottom: 18px; width: 300px; background: #fff; border: 1px solid #e7e4dd; border-radius: 16px; box-shadow: 0 20px 40px -18px rgba(20, 20, 19, 0.28); padding: 13px 15px; display: grid; gap: 9px; }
+  .steps .sh { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 600; }
+  .steps .sh .av { width: 26px; height: 26px; }
+  .steps .sh .av .m { width: 18px; height: 22px; }
+  .steps .st { font-size: 12.5px; }
+  .steps .tk { width: 14px; height: 14px; }
+
+  /* the Blip pointer, in world space */
+  #bp { position: absolute; left: 0; top: 0; width: 52px; height: 63px; z-index: 5; transform-origin: 8px 5px; filter: drop-shadow(0 8px 10px rgba(20, 20, 19, 0.25)); }
+  .ring { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 3px solid #141413; z-index: 4; }
+
+  /* ---------- screen-space layers ---------- */
+  .cap { position: absolute; left: 118px; top: 104px; font-size: 64px; line-height: 1.06; font-weight: 600; letter-spacing: -0.04em; max-width: 640px; z-index: 35; }
+  .cap .ln { display: block; overflow: hidden; padding-bottom: 6px; }
+  .cap .ln span { display: inline-block; }
+  #cal { position: absolute; left: 118px; top: 560px; width: 520px; height: 360px; background: #fff; border-radius: 18px; border: 1px solid #e7e4dd; box-shadow: 0 40px 70px -35px rgba(20, 20, 19, 0.4); overflow: hidden; z-index: 15; }
+  #cal .ctop { height: 40px; background: #f3f1ec; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 13px; font-weight: 600; }
+  #cal .ctop .dots { margin-right: 6px; }
+  #cal .grid { display: grid; grid-template-columns: 54px 1fr; height: 320px; }
+  #cal .hrs { display: grid; grid-template-rows: repeat(5, 1fr); font: 11px "Geist Mono", monospace; color: #a3a19b; padding: 8px 0 0 10px; }
+  #cal .col { position: relative; border-left: 1px solid #eeece7; background: repeating-linear-gradient(#fff 0 63px, #f3f1ec 63px 64px); }
+  #cal .ev { position: absolute; left: 12px; right: 14px; top: 196px; height: 88px; border-radius: 10px; background: #dcecff; border-left: 4px solid #3b82f6; padding: 10px 12px; box-sizing: border-box; font-size: 14px; }
+  #cal .ev b { display: block; font-size: 15px; }
+  #cal .ev span { color: #4a4945; font-size: 12.5px; }
+  #cal .day { position: absolute; left: 12px; top: 10px; font-size: 12px; color: #87857f; text-align: left; }
+  #wipe { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #faf9f6; z-index: 50; }
+
+  /* scene B: the Mac mini at home */
+  #sceneB { position: absolute; inset: 0; background: #faf9f6; z-index: 25; transform-origin: 62% 55%; }
+  .shelf { position: absolute; left: 0; right: 0; top: 860px; height: 220px; background: #f1eee8; border-top: 1px solid #e5e1d8; }
+  .bdisp { position: absolute; left: 880px; top: 150px; width: 860px; height: 540px; border-radius: 22px; background: #141413; padding: 12px; box-sizing: border-box; box-shadow: 0 50px 80px -40px rgba(20, 20, 19, 0.45); }
+  .bneck { position: absolute; left: 1260px; top: 690px; width: 100px; height: 70px; background: #dcd9d1; }
+  .bfoot { position: absolute; left: 1180px; top: 756px; width: 260px; height: 12px; border-radius: 7px; background: #d2cfc7; }
+  .mini { position: absolute; left: 980px; top: 778px; width: 300px; height: 82px; border-radius: 24px; background: #e9e8e4; border: 1px solid #d6d4cd; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.8), 0 26px 30px -20px rgba(20, 20, 19, 0.35); }
+  .mini::after { content: ""; position: absolute; left: 24px; right: 24px; top: 9px; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.95); }
+  .mini .led { position: absolute; right: 26px; bottom: 20px; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+  .gchat { width: 100%; height: 100%; border-radius: 11px; background: #fff; overflow: hidden; }
+  .ghead { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid #eeece7; }
+  .crew { position: relative; width: 46px; height: 46px; border-radius: 15px; background: #f3f1ec; }
+  .crew .m { position: absolute; }
+  .ghead b { font-size: 18px; } .ghead span { display: block; font-size: 12.5px; color: #87857f; }
+  .gbody { padding: 22px 26px; display: grid; gap: 16px; font-size: 16px; }
+  .gbody .pill { font-size: 15px; padding: 11px 16px; border-radius: 20px 20px 6px 20px; }
+  .gbody .sys { text-align: center; color: #87857f; font-size: 13.5px; }
+  .gbody .bot { font-size: 16px; gap: 10px; }
+  .gbody .bot .av { width: 32px; height: 32px; } .gbody .bot .av .m { width: 22px; height: 26px; }
+  .who { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; color: #4a4945; }
+  .who i { width: 8px; height: 8px; border-radius: 50%; }
+  .bphone { position: absolute; left: 330px; top: 360px; width: 290px; height: 620px; border-radius: 46px; background: #141413; padding: 9px; box-sizing: border-box; box-shadow: 0 50px 80px -30px rgba(20, 20, 19, 0.5); transform: rotate(-6deg); }
+  .bphone .screen { background: #f6f5f1; }
+  .bphone .clock { position: absolute; left: 0; right: 0; top: 110px; text-align: center; font-size: 64px; font-weight: 600; letter-spacing: -0.03em; color: #141413; }
+  .bphone .dt { position: absolute; left: 0; right: 0; top: 92px; text-align: center; font-size: 13px; color: #4a4945; }
+  .bphone .notif { top: 210px; }
+
+  /* end card */
+  #endc { position: absolute; inset: 0; background: #faf9f6; z-index: 40; display: grid; place-items: center; }
+  #endc .lock { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #endc .big { width: 150px; height: 182px; }
+  #endc .wm { font-size: 120px; font-weight: 700; letter-spacing: -0.06em; line-height: 0.95; margin-top: 10px; }
+  #endc .line { font-size: 40px; font-weight: 500; letter-spacing: -0.025em; }
+  #endc .subl { font-size: 22px; color: #87857f; }
+  #endc .urlp { margin-top: 22px; font: 500 22px "Geist Mono", monospace; padding: 14px 26px; border-radius: 99px; background: #141413; color: #fff; }
+  #endc .mk { overflow: hidden; padding-bottom: 6px; }
+  #endc .mk > * { display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="sceneA">
+    <div id="world">
+      <div class="tile" style="left:96px;top:236px;width:440px;height:440px;background:#dcecff"></div>
+      <div class="tile mac" style="left:1600px;top:740px;width:300px;height:300px;border-radius:50%;background:#fbefc8"></div>
+      <div class="tile" style="left:420px;top:830px;width:150px;height:150px;border-radius:44px;background:#ffe1ea"></div>
+
+      <!-- the Mac -->
+      <div class="neck mac"></div><div class="foot mac"></div>
+      <div class="display mac"><div class="dscreen">
+        <div class="tabs"><span class="dots"><i></i><i></i><i></i></span><span class="tab"><i></i><span id="tabt">New Tab</span></span></div>
+        <div class="bar"><div class="url" id="url"><span id="urlt"></span><span class="caret" id="urlc"></span></div></div>
+        <div class="page" id="page"><div class="pg" id="pgsrc">
+          <div class="hero"><b>Lupa Trattoria</b><span>Reservations · Friday, Oct 31</span></div>
+          <div class="form">
+            <div class="row"><span class="lab">Guests</span><span class="opt" data-o="g2">2</span><span class="opt" data-o="g4" id="t-g4">4 guests</span><span class="opt">6</span></div>
+            <div class="row"><span class="lab">Date</span><span class="opt">Thu 30</span><span class="opt" data-o="d31" id="t-d31">Fri 31</span><span class="opt">Sat 1</span></div>
+            <div class="row"><span class="lab">Time</span><span class="opt">7:00 PM</span><span class="opt">7:30 PM</span><span class="opt" data-o="t8" id="t-t8">8:00 PM</span><span class="opt">8:30 PM</span></div>
+            <div class="row"><span class="lab"></span><span class="cta" id="t-cta">Check availability</span><span class="ok" id="okb"><i></i>Table for 4 at 8:00 PM is available</span></div>
+          </div>
+        </div></div>
+        <div class="steps" id="msteps">
+          <div class="sh"><span class="av"><span class="m" data-blip id="mav"></span></span><span id="mwork">Working</span></div>
+          <div class="st" data-at="132" data-done="150"><span class="tk"></span>Opening lupa-trattoria.com</div>
+          <div class="st" data-at="195" data-done="228"><span class="tk"></span>Picking Friday, 4 guests</div>
+          <div class="st" data-at="255" data-done="288"><span class="tk"></span>Checking 8:00 PM</div>
+        </div>
+      </div></div>
+
+      <!-- the phone -->
+      <div class="phone"><div class="screen">
+        <div class="sb"><span>9:41</span><span><i></i></span></div>
+        <div class="hd"><span class="av"><span class="m" data-blip id="hav"></span></span><div><b>Blip</b><span id="hst">Online</span></div></div>
+        <div class="thread"><div class="tin" id="tin">
+          <div class="day">Today</div>
+          <div class="pill" data-at="15" id="upill">Find a dinner spot for 4 on Friday and email the team the plan.</div>
+          <div class="bot" data-at="30"><span class="av"><span class="m" data-blip></span></span><span id="onit"></span></div>
+          <div class="run" data-at="48">
+            <div class="rh"><span id="rht">Working</span><small id="rhc">0:00</small></div>
+            <div class="st" data-at="150" data-done="150"><span class="tk"></span>Opened lupa-trattoria.com</div>
+            <div class="st" data-at="228" data-done="228"><span class="tk"></span>Picked Friday, 4 guests</div>
+            <div class="st" data-at="288" data-done="288"><span class="tk"></span>Table for 4 at 8:00 PM</div>
+            <div class="st" data-at="306" data-done="342"><span class="tk"></span>Drafting the email to Maya, Leo and Sam</div>
+            <div class="st" data-at="480" data-done="540" id="sendst"><span class="tk"></span>Sending to 3 people</div>
+          </div>
+          <div class="card" data-at="366" id="card">
+            <div class="k">Draft · review before it's sent</div>
+            <b>Email the team: Friday dinner</b>
+            <div class="meta">To: Maya, Leo, Sam · Subject: Friday dinner, 8 PM</div>
+            <div class="body">Table for 4 at Lupa, Friday at 8:00 PM. See you there!</div>
+            <div class="btns"><span class="send" id="sendb">Send<span class="tap" id="tap"></span></span><span>Discard</span></div>
+          </div>
+          <div class="answered" data-at="462"><span class="tk on"></span>You approved: Send</div>
+          <div class="bot" data-at="542"><span class="av"><span class="m" data-blip id="dav"></span></span><span id="donet"></span></div>
+          <div class="chips" data-at="566"><span class="chip"><i style="background:#dcecff"></i>Added to Calendar · Fri 8:00 PM</span><span class="chip" data-at="574"><i style="background:#d9f5e9"></i>Email sent · 3 people</span></div>
+          <div class="proof" data-at="582"><div data-at="582" class="th"></div><div data-at="588" class="th"></div><div data-at="594" class="th"></div></div>
+        </div></div>
+        <div class="composer"><span class="txt" id="ctxt"></span><span class="go"></span></div>
+      </div></div>
+
+      <div id="bp" class="m" data-blip></div>
+      <div id="rings"></div>
+    </div>
+
+    <div id="cal">
+      <div class="ctop"><span class="dots"><i></i><i></i><i></i></span>Calendar</div>
+      <div class="grid">
+        <div class="hrs"><span>5 PM</span><span>6 PM</span><span>7 PM</span><span>8 PM</span><span>9 PM</span></div>
+        <div class="col"><div class="day">Friday, Oct 31</div><div class="ev" id="ev"><b>Dinner at Lupa</b><span>8:00 – 9:30 PM · Maya, Leo, Sam</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sceneB">
+    <div class="shelf"></div>
+    <div class="bneck"></div><div class="bfoot"></div>
+    <div class="bdisp"><div class="gchat">
+      <div class="ghead"><span class="crew" id="crew"><span class="m" data-blip data-color="#a9d4ff" style="left:2px;top:6px;width:24px;height:29px"></span><span class="m" data-blip data-color="#a7ecd0" style="left:21px;top:6px;width:24px;height:29px"></span><span class="m" data-blip style="left:10px;top:14px;width:28px;height:34px"></span></span><div><b>Weekend crew</b><span>Blip, Scout, Inbox</span></div></div>
+      <div class="gbody">
+        <div class="pill">@Scout find brunch for 4 on Sunday</div>
+        <div class="sys">Blip → Scout: brunch for 4, Sunday late morning</div>
+        <div class="bot"><span class="av"><span class="m" data-blip data-color="#a9d4ff"></span></span><div><div class="who"><i style="background:#a9d4ff"></i>Scout</div>3 spots with a table at 11. Top pick: Juniper, 10 minutes away.</div></div>
+        <div class="bot"><span class="av"><span class="m" data-blip data-color="#a7ecd0"></span></span><div><div class="who"><i style="background:#a7ecd0"></i>Inbox</div>Invite drafted. Waiting for your OK.</div></div>
+      </div>
+    </div></div>
+    <div class="mini"><span class="led" id="led"></span></div>
+    <div class="bphone"><div class="screen">
+      <div class="dt">Friday, October 31</div>
+      <div class="clock">7:42</div>
+      <div class="notif" id="bnotif"><span class="av"><span class="m" data-blip></span></span><div><b>Blip</b><br />Done. Plan sent to Maya, Leo and Sam.</div></div>
+    </div></div>
+  </div>
+
+  <div id="endc"><div class="lock">
+    <div class="big m" data-blip id="endb"></div>
+    <div class="mk"><span class="wm" id="e1">Blip</span></div>
+    <div class="mk"><span class="line" id="e2">Your AI agent, on your Mac.</span></div>
+    <div class="mk"><span class="subl" id="e3">Free and open source · MIT</span></div>
+    <div class="urlp" id="e4">github.com/SamanwayBaranwal/blip</div>
+  </div></div>
+
+  <div class="cap" data-in="-30" data-out="52"><span class="ln"><span>Text your Mac</span></span><span class="ln"><span>from anywhere.</span></span></div>
+  <div class="cap" data-in="64" data-out="170"><span class="ln"><span>It replies first.</span></span><span class="ln"><span>Then gets to work.</span></span></div>
+  <div class="cap" data-in="184" data-out="290"><span class="ln"><span>In your real</span></span><span class="ln"><span>Chrome.</span></span></div>
+  <div class="cap" data-in="368" data-out="472"><span class="ln"><span>Asks before it sends,</span></span><span class="ln"><span>pays or deletes.</span></span></div>
+  <div class="cap" data-in="546" data-out="652"><span class="ln"><span>Done. With</span></span><span class="ln"><span>screenshot proof.</span></span></div>
+  <div class="cap" data-in="676" data-out="772"><span class="ln"><span>Give your Mac mini</span></span><span class="ln"><span>a new job.</span></span></div>
+  <div id="wipe"></div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- the mascot
+const BLIP = (color) => `<svg viewBox="40 20 140 170"><g class="g" style="transform-box:fill-box;transform-origin:50% 100%">
+  <path class="bd" d="M62 34 L62 158 L94 128 L114 172 L136 162 L116 120 L158 120 Z" stroke-width="18" stroke-linejoin="round"/>
+  <g class="eyes" style="transform-box:fill-box;transform-origin:center"><ellipse class="ink eo" cx="84.5" cy="98" rx="5.6" ry="7.4"/><ellipse class="ink eo" cx="109.5" cy="98" rx="5.6" ry="7.4"/>
+  <circle class="hl eo" cx="86.5" cy="95" r="1.8"/><circle class="hl eo" cx="111.5" cy="95" r="1.8"/></g>
+  <path class="inks eh" d="M78.9 100 Q84.5 90.6 90.1 100 M103.9 100 Q109.5 90.6 115.1 100"/>
+  <ellipse class="ck" cx="73.9" cy="109.4" rx="6.5" ry="4"/><ellipse class="ck" cx="120.1" cy="109.4" rx="6.5" ry="4"/>
+  <path class="inks mo-smile" d="M92 112 Q97 117 102 112"/><ellipse class="ink mo-o" cx="97" cy="114" rx="3.6" ry="4.4"/><path class="ink mo-big" d="M89 111 Q97 123 105 111 Z"/></g>
+  <g class="bang"><rect x="132" y="60" width="26" height="30" rx="9"/><path d="M142.5 66 h5 l-1 12 h-3 z M145 81 a2.6 2.6 0 1 0 0.01 0z"/></g>
+  <g class="spark-g"><path class="spark" d="M150 40 l3 -9 3 9 9 3 -9 3 -3 9 -3 -9 -9 -3z"/><path class="spark" d="M30 70 l2.4 -7 2.4 7 7 2.4 -7 2.4 -2.4 7 -2.4 -7 -7 -2.4z"/><path class="spark" d="M166 150 l2 -6 2 6 6 2 -6 2 -2 6 -2 -6 -6 -2z"/></g></svg>`;
+document.querySelectorAll("[data-blip]").forEach((el) => {
+  el.innerHTML = BLIP();
+  if (el.dataset.color) { el.style.setProperty("--body", el.dataset.color); el.style.setProperty("--ink", "#141413"); }
+});
+
+// ---------------------------------------------------------------- timing helpers
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const E = {
+  out: (t) => 1 - Math.pow(1 - t, 4),                  // fast start, long soft stop (the camera)
+  inOut: (t) => (t < 0.5 ? 8 * t ** 4 : 1 - Math.pow(-2 * t + 2, 4) / 2),
+  in: (t) => t * t * t,
+  // a damped spring for the mascot and cards (bounce ~0 for UI, ~0.25 for Blip)
+  spring: (t, bounce = 0) => { if (t >= 1) return 1; const d = 1 - bounce; return 1 - Math.exp(-6 * t * (0.6 + d)) * Math.cos(Math.PI * 2 * t * (bounce * 1.6 + 0.25)); },
+};
+const p = (f, a, b) => clamp((f - a) / (b - a));
+const tw = (f, a, b, v0, v1, ease = E.out) => lerp(v0, v1, ease(p(f, a, b)));
+
+// ---------------------------------------------------------------- elements
+const $ = (s) => document.querySelector(s);
+const world = $("#world"), sceneA = $("#sceneA"), sceneB = $("#sceneB"), endc = $("#endc"), bp = $("#bp"), rings = $("#rings");
+const tin = $("#tin"), thread = tin.parentElement;
+const timed = [...tin.querySelectorAll("[data-at]")];
+const caps = [...document.querySelectorAll(".cap")];
+const ONIT = "On it: finding a table for Friday, then I'll draft the email.";
+const DONE = "Done. Lupa has 4 seats at 8 on Friday. Plan sent to Maya, Leo and Sam.";
+const ASK = "Find a dinner spot for 4 on Friday and email the team the plan.";
+const URL = "lupa-trattoria.com/reserve";
+
+// Thumbnails of the reservation page for the proof row
+document.querySelectorAll(".th").forEach((d) => { const c = $("#pgsrc").cloneNode(true); c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); c.querySelectorAll('[data-o="g4"],[data-o="d31"],[data-o="t8"]').forEach((x) => x.classList.add("sel")); d.appendChild(c); });
+
+// World positions of the things Blip clicks (measured once, with the camera at rest)
+// (measured after the fonts load, so the clicks land on the right spots)
+let T, CLICKS;
+function measure() {
+  world.style.transform = "none";
+  const st = $("#stage"), prev = st.style.transform; st.style.transform = "none";
+  const wpos = (el) => { const r = el.getBoundingClientRect(), s = st.getBoundingClientRect(); return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2 }; };
+  T = { url: wpos($("#url")), g4: wpos($("#t-g4")), d31: wpos($("#t-d31")), t8: wpos($("#t-t8")), cta: wpos($("#t-cta")) };
+  T.url.x -= 380;
+  CLICKS = [[130, T.url], [195, T.g4], [225, T.d31], [255, T.t8], [285, T.cta]];
+  st.style.transform = prev;
+}
+window.ready = document.fonts.ready.then(measure);
+
+// ---------------------------------------------------------------- the mascot per frame
+function blip(el, state, f, phase = 0) {
+  el.dataset.s = state;
+  const g = el.querySelector(".g"), eyes = el.querySelector(".eyes");
+  const t = (f + phase) / 30;
+  let tf = "";
+  if (state === "idle") tf = `translateY(${Math.sin(t * Math.PI * 2 / 1.6) * 3}%)`;
+  if (state === "work") tf = `rotate(${Math.sin(t * Math.PI * 4) * -4}deg) translateY(${Math.max(0, Math.sin(t * Math.PI * 4)) * 3}%)`;
+  if (state === "needs") { const h = Math.abs(Math.sin(t * Math.PI * 2 / 0.9)); tf = `translateY(${-h * 10}%) scaleY(${1 - (1 - h) * 0.06})`; }
+  if (state === "done") tf = `rotate(${Math.sin(t * Math.PI * 2 / 1.6) * 5}deg)`;
+  g.style.transform = tf;
+  const blink = (f + phase * 7) % 140 < 4;
+  eyes.style.transform = blink ? "scaleY(0.1)" : "";
+  el.querySelectorAll(".spark").forEach((s, i) => { const k = (Math.sin((t + i * 0.45) * Math.PI * 2 / 1.4) + 1) / 2; s.style.transformBox = "fill-box"; s.style.transformOrigin = "center"; s.style.transform = `scale(${0.6 + k * 0.6})`; s.style.opacity = 0.4 + k * 0.6; });
+}
+
+// ---------------------------------------------------------------- the camera
+const PHONE = { x: 350, y: 625 }, DISP = { x: 1190, y: 535 };
+function cam(c) { world.style.transform = `translate(${c.sx - c.cx * c.s}px, ${c.sy - c.cy * c.s}px) scale(${c.s})`; }
+const mix = (a, b, t) => ({ cx: lerp(a.cx, b.cx, t), cy: lerp(a.cy, b.cy, t), s: lerp(a.s, b.s, t), sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t) });
+const phoneCam = (s, cy = PHONE.y) => ({ cx: PHONE.x, cy, s, sx: 1230, sy: 540 });
+const WIDE = { cx: 960, cy: 560, s: 1, sx: 960, sy: 560 };
+const browserCam = (s, cx = DISP.x) => ({ cx, cy: DISP.y, s, sx: 1300, sy: 600 });
+
+let scrollY = 0, lastF = -1;
+
+// ---------------------------------------------------------------- one frame
+function seek(f) {
+  if (f < lastF) scrollY = 0;
+  lastF = f;
+
+  // --- camera
+  let c;
+  if (f < 60) c = phoneCam(tw(f, 0, 60, 1.35, 1.38));
+  else if (f < 120) c = mix(phoneCam(1.38), WIDE, E.out(p(f, 60, 108)));
+  else if (f < 300) {
+    const follow = f >= 150 ? (bpX(f) - DISP.x) * 0.05 : 0;
+    c = mix(WIDE, browserCam(tw(f, 156, 300, 1.12, 1.16, (t) => t), DISP.x + follow), E.out(p(f, 120, 156)));
+  } else if (f < 540) {
+    const s = f < 360 ? tw(f, 300, 360, 1.35, 1.38) : tw(f, 360, 390, 1.38, 1.5);
+    const cy = f < 360 ? PHONE.y : tw(f, 360, 390, PHONE.y, 690);
+    c = phoneCam(f >= 480 ? Math.min(s + tw(f, 480, 525, 0, 0.03, (t) => t), 1.53) : s, cy);
+    if (f >= 480) c.cy = 690;
+  } else c = phoneCam(tw(f, 540, 660, 1.38, 1.41), tw(f, 540, 560, 690, 650));
+  cam(c);
+
+  // The Mac stays hidden on the first shot and arrives during the zoom-out (the reveal)
+  document.querySelectorAll(".mac").forEach((m) => (m.style.opacity = f < 60 ? 0 : clamp((f - 62) / 16)));
+
+  // --- the phone
+  // composer: typed message until send (beat 2), then the placeholder
+  $("#ctxt").innerHTML = f < 15 ? ASK : `<span class="ph">Message Blip</span>`;
+  $("#onit").textContent = ONIT.slice(0, Math.round(clamp((f - 30) / 24) * ONIT.length));
+  $("#donet").textContent = DONE.slice(0, Math.round(clamp((f - 544) / 20) * DONE.length));
+  for (const el of timed) {
+    const at = Number(el.dataset.at);
+    if (el.id === "card") { el.style.display = f >= at && f < 470 ? "" : "none"; }
+    else el.style.display = f >= at ? "" : "none";
+    const k = clamp((f - at) / 9);
+    el.style.opacity = k;
+    el.style.transform = el.id === "upill" ? `translateY(${(1 - E.spring(clamp((f - at) / 12))) * 50}px)` : `translateY(${(1 - E.out(k)) * 10}px)`;
+    if (el.dataset.done) {
+      const tk = el.querySelector(".tk");
+      const done = f >= Number(el.dataset.done);
+      tk.className = `tk ${done ? "on" : "spin"}`;
+      if (!done) tk.style.transform = `rotate(${f * 24}deg)`; else tk.style.transform = "";
+    }
+  }
+  // the draft card: slides up, then collapses when approved
+  const card = $("#card");
+  if (f >= 366) { const k = E.spring(clamp((f - 366) / 15), 0.15); card.style.transform = `translateY(${(1 - k) * 40}px) scale(${0.96 + 0.04 * k})`; card.style.opacity = clamp((f - 366) / 6); }
+  if (f >= 456) { const k = E.inOut(p(f, 456, 470)); card.style.opacity = 1 - k; card.style.transform = `scale(${1 - 0.06 * k})`; }
+  const tap = $("#tap"); const tk2 = p(f, 446, 458); tap.style.opacity = f >= 446 && f < 460 ? Math.sin(tk2 * Math.PI) : 0; tap.style.transform = `scale(${0.6 + tk2 * 0.8})`;
+  // header + run head
+  const hst = $("#hst");
+  if (f < 15) { hst.textContent = "Online"; hst.className = ""; }
+  else if (f >= 362 && f < 456) { hst.textContent = "Needs you"; hst.className = "wait"; }
+  else if (f >= 540) { hst.textContent = "Done just now"; hst.className = ""; }
+  else { hst.textContent = "Working…"; hst.className = ""; }
+  const secs = Math.round(clamp((f - 30) / 510) * 252);
+  $("#rht").textContent = f >= 540 ? "Worked for 4m 12s" : f >= 480 ? "Working · Sending to 3 people" : "Working";
+  $("#rhc").textContent = f >= 540 ? "Opus · 9 steps" : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  $("#rht").style.opacity = f >= 30 && f < 540 ? 0.55 + 0.45 * (Math.sin(f / 5) + 1) / 2 : 1;
+  const hstate = f < 15 ? "idle" : f >= 362 && f < 456 ? "needs" : f >= 540 && f < 640 ? "done" : f >= 640 ? "idle" : "work";
+  blip($("#hav"), hstate, f);
+  if (f >= 525 && f < 540) $("#hav").querySelector(".g").style.transform = "scaleY(0.82) scaleX(1.08)"; // anticipation
+  // The header Blip grows while it needs you, so its amber "!" reads
+  const big = hstate === "needs" ? E.spring(clamp((f - 362) / 12), 0.3) * (1 - E.out(p(f, 450, 458))) : 0;
+  $("#hav").style.transform = `scale(${1 + big * 0.7}) translate(${big * 2}px, ${big * -1}px)`;
+  document.querySelectorAll(".bot .m[data-blip]").forEach((m) => blip(m, m.id === "dav" ? (f < 640 ? "done" : "idle") : "idle", f, 11));
+  // keep the newest message in view
+  const visible = thread.clientHeight, content = tin.scrollHeight;
+  const target = Math.max(0, content - visible);
+  scrollY += (target - scrollY) * 0.22;
+  if (Math.abs(target - scrollY) < 0.3) scrollY = target;
+  tin.style.transform = `translateY(${-scrollY}px)`;
+
+  // --- the Mac's browser
+  const typed = Math.round(clamp((f - 133) / 15) * URL.length);
+  $("#urlt").textContent = f >= 133 ? URL.slice(0, typed) : "";
+  $("#urlc").style.opacity = f >= 128 && f < 150 && f % 16 < 8 ? 1 : 0;
+  $("#tabt").textContent = f >= 150 ? "Lupa · Reservations" : "New Tab";
+  const page = $("#page"); page.style.opacity = clamp((f - 150) / 8);
+  document.querySelector('#pgsrc [data-o="g4"]').classList.toggle("sel", f >= 196);
+  document.querySelector('#pgsrc [data-o="d31"]').classList.toggle("sel", f >= 226);
+  document.querySelector('#pgsrc [data-o="t8"]').classList.toggle("sel", f >= 256);
+  const ok = $("#okb"); ok.style.opacity = clamp((f - 288) / 6); ok.style.transform = `translateX(${(1 - E.out(clamp((f - 288) / 12))) * -12}px)`;
+  $("#t-cta").style.display = f >= 288 ? "none" : "";
+  [...$("#msteps").querySelectorAll(".st")].forEach((el) => {
+    const at = Number(el.dataset.at), dn = Number(el.dataset.done);
+    el.style.display = f >= at ? "" : "none"; el.style.opacity = clamp((f - at) / 8);
+    const tk = el.querySelector(".tk"); tk.className = `tk ${f >= dn ? "on" : "spin"}`; tk.style.transform = f >= dn ? "" : `rotate(${f * 24}deg)`;
+  });
+  $("#msteps").style.opacity = clamp((f - 126) / 8);
+  $("#mwork").textContent = f >= 288 ? "Found it" : "Working";
+  $("#mwork").style.opacity = f < 288 ? 0.55 + 0.45 * (Math.sin(f / 5) + 1) / 2 : 1;
+  blip($("#mav"), f >= 288 ? "done" : "work", f, 5);
+
+  // --- the Blip pointer: out of the phone, across to the Mac, then clicking on the beat
+  const bpv = bpPose(f);
+  bp.style.display = bpv.show ? "" : "none";
+  bp.style.transform = `translate(${bpv.x - 8}px, ${bpv.y - 5}px) rotate(${bpv.rot}deg) scale(${bpv.sx}, ${bpv.sy})`;
+  blip(bp, f >= 290 ? "done" : f >= 70 ? "work" : "idle", f, 3);
+  rings.innerHTML = CLICKS.filter(([cf]) => f >= cf && f < cf + 14).map(([cf, pt]) => {
+    const k = (f - cf) / 14; return `<div class="ring" style="left:${pt.x}px;top:${pt.y}px;transform:scale(${0.3 + E.out(k) * 1.1});opacity:${1 - k}"></div>`;
+  }).join("");
+
+  // --- match cut: the last click's ripple grows to fill the frame
+  const wipe = $("#wipe");
+  if (f >= 290 && f < 312) {
+    const st = $("#stage").getBoundingClientRect(), r = bp.getBoundingClientRect();
+    const cx = f < 300 ? r.left - st.left + 8 : 1230, cy = f < 300 ? r.top - st.top + 5 : 540;
+    const rad = f < 300 ? lerp(20, 2300, E.in(p(f, 290, 300))) : 2300;
+    wipe.style.display = ""; wipe.style.left = `${cx - rad}px`; wipe.style.top = `${cy - rad}px`; wipe.style.width = wipe.style.height = `${rad * 2}px`;
+    wipe.style.opacity = f < 300 ? 1 : 1 - E.out(p(f, 300, 312));
+  } else wipe.style.display = "none";
+
+  // --- the Calendar insert (the event appears live)
+  const cal = $("#cal");
+  cal.style.display = f >= 600 && f < 666 ? "" : "none";
+  cal.style.opacity = clamp((f - 600) / 8) * (1 - clamp((f - 652) / 10));
+  cal.style.transform = `translateX(${(1 - E.out(clamp((f - 600) / 16))) * -40}px)`;
+  const ev = $("#ev"); const ek = E.spring(clamp((f - 612) / 14), 0.15); ev.style.opacity = clamp((f - 612) / 5); ev.style.transform = `scale(${0.85 + 0.15 * ek})`;
+
+  // --- scene B: zoom out to the Mac mini at home
+  const bk = p(f, 660, 714);
+  sceneB.style.display = f >= 660 ? "" : "none";
+  sceneB.style.opacity = clamp((f - 660) / 10);
+  sceneB.style.transform = `scale(${lerp(1.22, 1, E.out(bk))})`;
+  sceneA.style.display = f >= 672 ? "none" : "";
+  const crew = [...$("#crew").querySelectorAll(".m")];
+  crew.forEach((m, i) => { blip(m, "idle", f, i * 9); const ph = (f - 690 - i * 6) / 12; m.querySelector(".g").style.transform = f >= 690 && ph % 2.2 < 1 && ph >= 0 ? `translateY(${-Math.sin((ph % 2.2) * Math.PI) * 14}%)` : ""; });
+  document.querySelectorAll("#sceneB .bot .m, #bnotif .m").forEach((m, i) => blip(m, "idle", f, i * 13));
+  const bn = $("#bnotif"); const nk = E.spring(clamp((f - 694) / 14)); bn.style.opacity = clamp((f - 694) / 6); bn.style.transform = `translateY(${(1 - nk) * -30}px)`;
+  $("#led").style.boxShadow = `0 0 0 ${3 + Math.sin(f / 9) * 2}px rgba(34,197,94,.2), 0 0 14px rgba(34,197,94,.7)`;
+
+  // --- end card
+  endc.style.display = f >= 780 ? "" : "none";
+  endc.style.opacity = clamp((f - 780) / 8);
+  const eb = $("#endb"); const bk2 = E.spring(clamp((f - 780) / 20), 0.25); eb.style.transform = `scale(${0.4 + 0.6 * bk2})`;
+  blip(eb, "idle", f);
+  [["#e1", 784], ["#e2", 796], ["#e3", 808]].forEach(([id, a]) => { const k = E.out(clamp((f - a) / 14)); $(id).style.transform = `translateY(${(1 - k) * 110}%)`; });
+  const u = $("#e4"); u.style.opacity = clamp((f - 818) / 8); u.style.transform = `translateY(${(1 - E.out(clamp((f - 818) / 14))) * 16}px)`;
+
+  // --- captions: each line slides up out of an invisible edge, then out the top
+  caps.forEach((cp) => {
+    const a = Number(cp.dataset.in), o = Number(cp.dataset.out);
+    cp.style.display = f >= a - 1 && f < o + 12 ? "" : "none";
+    [...cp.querySelectorAll(".ln span")].forEach((s, i) => {
+      const kin = E.out(clamp((f - a - i * 4) / 14)), kout = E.in(clamp((f - o - i * 3) / 9));
+      s.style.transform = `translateY(${(1 - kin) * 105 - kout * 105}%)`;
+    });
+  });
+}
+
+// Blip's pointer: where it is at frame f (world space)
+function bpX(f) { return bpPose(f).x; }
+function bpPose(f) {
+  const start = { x: 446, y: 352 };
+  if (f < 66) return { show: false, x: start.x, y: start.y, rot: 0, sx: 1, sy: 1 };
+  if (f < 105) {
+    const t = E.inOut(p(f, 70, 104)), end = T.url, ctrl = { x: 760, y: 70 };
+    const x = (1 - t) ** 2 * start.x + 2 * (1 - t) * t * ctrl.x + t * t * end.x;
+    const y = (1 - t) ** 2 * start.y + 2 * (1 - t) * t * ctrl.y + t * t * end.y;
+    const pop = E.spring(clamp((f - 66) / 10), 0.3);
+    return { show: true, x, y, rot: lerp(-18, 0, t), sx: pop, sy: pop };
+  }
+  // after landing: hop between the click targets (arrive a few frames before each beat)
+  const pts = CLICKS;
+  let prev = pts[0], next = null;
+  for (const c of pts) { if (c[0] <= f + 5) prev = c; else { next = c; break; } }
+  let pos = prev[1];
+  if (next) { const t = E.inOut(clamp((f - (next[0] - 24)) / 19)); pos = { x: lerp(prev[1].x, next[1].x, t), y: lerp(prev[1].y, next[1].y, t) }; }
+  const land = f < 116 ? E.spring(clamp((f - 105) / 11), 0.25) : 1;
+  const press = pts.some(([cf]) => f >= cf - 1 && f < cf + 3);
+  return { show: f < 300, x: pos.x, y: pos.y, rot: 0, sx: press ? 0.86 : lerp(1.15, 1, land), sy: press ? 0.86 : lerp(0.8, 1, land) };
+}
+
+window.seek = seek;
+window.FRAMES = 900;
+// Opened directly in a browser: play it live, fitted to the window
+if (!location.search.includes("render")) {
+  document.body.classList.add("live");
+  const fit = () => { $("#stage").style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080) * 0.96})`; };
+  fit(); addEventListener("resize", fit);
+  let f0 = null;
+  const play = (t) => { if (f0 === null) f0 = t; const f = Math.floor(((t - f0) / 1000) * 30) % 900; seek(f); requestAnimationFrame(play); };
+  window.ready.then(() => requestAnimationFrame(play));
+}
+</script>
+</body>
+</html>

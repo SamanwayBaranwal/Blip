@@ -3,15 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { findBin, opusArgs } from "./bins.js";
 import { config } from "./config.js";
 
 // Voice in (Whisper, fully on this Mac) and voice out (macOS "say"), both via ffmpeg.
 const run = promisify(execFile);
-// Homebrew lives in /opt/homebrew on Apple Silicon and /usr/local on Intel; also check PATH.
-const bin = (name: string) =>
-  ["/opt/homebrew/bin", "/usr/local/bin", ...(process.env.PATH ?? "").split(":")]
-    .map((d) => path.join(d, name))
-    .find((p) => fs.existsSync(p));
+// Blip.app's own tools first, then Homebrew's (/opt/homebrew on Apple Silicon, /usr/local on Intel) and PATH.
+const bin = findBin;
 
 function need(name: string, pkg: string): string {
   const found = bin(name);
@@ -70,7 +68,8 @@ export async function speak(text: string): Promise<string> {
   const clean = text.replace(/[•*_#`]/g, "").slice(0, 2500);
   const voice = await bestVoice();
   await run("/usr/bin/say", [...(voice ? ["-v", voice] : []), "-o", `${base}.aiff`, clean], { timeout: 120_000 });
-  await run(need("ffmpeg", "ffmpeg"), ["-y", "-loglevel", "error", "-i", `${base}.aiff`, "-c:a", "libopus", "-b:a", "32k", `${base}.ogg`]);
+  const ff = need("ffmpeg", "ffmpeg");
+  await run(ff, ["-y", "-loglevel", "error", "-i", `${base}.aiff`, ...opusArgs(ff), `${base}.ogg`]);
   fs.rmSync(`${base}.aiff`, { force: true });
   return `${base}.ogg`;
 }

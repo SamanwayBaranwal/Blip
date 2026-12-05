@@ -1,0 +1,15 @@
+{
+  "note": "The story cut's edit: scenes are [from, to) in story frames (the 3D timeline in story3d.html); cards are full-screen title cards. Card lengths are whole beats (15 frames at 120 BPM) so the music stays on the cuts. audio-story.mjs reads this too.",
+  "segs": [
+    [0, 150],
+    [150, 390],
+    { "card": "wake", "len": 105 },
+    [390, 450],
+    { "card": "chrome", "len": 75 },
+    [450, 780],
+    { "card": "ok", "len": 90 },
+    [780, 930],
+    { "card": "done", "len": 90 },
+    [930, 1455]
+  ]
+}

@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { config } from "./config.js";
 import { updateMessage } from "./hub.js";
 import * as screen from "./screen.js";
+import { h264Args } from "./bins.js";
 
 // Work replay (Grok Bot's "video previews of work done"): every browser session is recorded by the browser
 // itself, and when it ends the recording becomes a short, compact clip linked from the tasks that used it.
@@ -54,7 +55,7 @@ export async function finishReplay(videoDir: string, configFile: string, targets
     const inputs = videos.flatMap((v) => ["-i", v]);
     const join = videos.map((_, i) => `[${i}:v]setpts=0.5*PTS,scale=960:-2:flags=fast_bilinear,fps=15,format=yuv420p[v${i}]`).join(";");
     const concat = `${join};${videos.map((_, i) => `[v${i}]`).join("")}concat=n=${videos.length}:v=1:a=0[out]`;
-    await run(ff, ["-hide_banner", "-loglevel", "error", ...inputs, "-filter_complex", concat, "-map", "[out]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "31", "-movflags", "+faststart", "-y", out], { timeout: 10 * 60_000 });
+    await run(ff, ["-hide_banner", "-loglevel", "error", ...inputs, "-filter_complex", concat, "-map", "[out]", "-an", ...h264Args(ff, 1500), "-movflags", "+faststart", "-y", out], { timeout: 10 * 60_000 });
     const rel = path.relative(config.workspace, out);
     const frames = await stills(ff, out).catch(() => [] as string[]);
     for (const t of targets)

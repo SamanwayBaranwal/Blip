@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { addMessage, stateChanged } from "./hub.js";
 import { runTask } from "./core.js";
 import * as screen from "./screen.js";
+import { h264Args } from "./bins.js";
 
 // Teach by demo: the user does a task once on the Mac (at the Mac, or through remote control from the phone)
 // while Blip records the screen. Then the key moments, plus the clicks and typing sent from the phone, go to
@@ -39,7 +40,7 @@ export async function startTeaching(botId: string, title: string) {
     ? ["-re", "-f", "lavfi", "-i", "testsrc2=size=1440x900:rate=5"]
     : ["-f", "avfoundation", "-capture_cursor", "1", "-capture_mouse_clicks", "1", "-framerate", "5", "-i", `${await screen.captureDevice()}:none`];
   // Small and light: 2 frames a second at 1280 wide is plenty to see every step.
-  const proc = spawn(ff, ["-hide_banner", "-loglevel", "error", ...source, "-t", String(MAX_SECONDS), "-vf", "fps=2,scale=1280:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", "-y", path.join(dir, "demo.mp4")], {
+  const proc = spawn(ff, ["-hide_banner", "-loglevel", "error", ...source, "-t", String(MAX_SECONDS), "-vf", "fps=2,scale=1280:-2", ...h264Args(ff, 2500), "-pix_fmt", "yuv420p", "-y", path.join(dir, "demo.mp4")], {
     stdio: ["pipe", "ignore", "pipe"],
   });
   proc.on("error", () => {});

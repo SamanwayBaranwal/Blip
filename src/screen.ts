@@ -2,14 +2,13 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
+import { findBin } from "./bins.js";
 
 // Remote control for the app's Computer view, built to feel like Chrome Remote Desktop:
 // a live video stream of the screen (ffmpeg screen capture → JPEG frames) and fast mouse/keyboard input.
 // Coordinates from the app are normalized (0..1 across the screen), so they work at any stream size.
 
 const run = promisify(execFile);
-const findBin = (name: string) =>
-  ["/opt/homebrew/bin", "/usr/local/bin", ...(process.env.PATH ?? "").split(":")].map((d) => path.join(d, name)).find((p) => fs.existsSync(p));
 const CLICLICK = findBin("cliclick") ?? "cliclick";
 
 // ---------------------------------------------------------------- screen size (in points, what clicks use)

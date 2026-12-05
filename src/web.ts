@@ -10,7 +10,7 @@ import {
   activeBot, createBot, deleteBot, deleteMemoryLine, getBot, listSkills, memoryLines, primaryBot, renameBot,
 } from "./bots.js";
 import { answerCard, pendingCards } from "./cards.js";
-import { config, setAnthropicKey } from "./config.js";
+import { config, IN_APP_BUNDLE, setAnthropicKey } from "./config.js";
 import {
   createBotFromTemplate, customTemplates, deleteTemplate, duplicateBot, freshChat, runSkillPrompt, saveAsTemplate, todaySummary, giveFeedback, handleUserMessage, runProactive, runtime, stopBot, setupRoutineTemplate, stopCurrent, testRoutine, type Attachment,
 } from "./core.js";
@@ -38,6 +38,8 @@ import { recentAudit, save, spendByBotToday, spentLastDays, spentToday, state } 
 import { saveToInbox } from "./telegram.js";
 import { BOT_TEMPLATES, ROUTINE_TEMPLATES } from "./templates.js";
 import { transcribe } from "./voice.js";
+import { browserStatus, ensureBrowser, openBotBrowser } from "./browser.js";
+import { claudeStatus, finishClaudeLogin, openMail, openPane, restartSoon, startClaudeLogin } from "./setup.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -361,6 +363,28 @@ export function startWeb() {
     stateChanged();
     res.json({ ok: true });
   });
+  // ---- first-run setup screens: Claude sign-in without Terminal, settings panes, the bots' browser
+  api.get("/setup/status", async (_req, res) => {
+    res.json({ claude: await claudeStatus(), browser: browserStatus(), macAccess: state.macAccess ?? null, fullAccess: !!state.settings.fullAccess, setupDone: !!state.setupDone, bundled: IN_APP_BUNDLE });
+  });
+  api.post("/setup/claude/start", async (_req, res) => {
+    try { res.json(await startClaudeLogin()); } catch (error) { res.status(500).json({ error: (error as Error).message }); }
+  });
+  api.post("/setup/claude/code", async (req, res) => {
+    const code = str(req.body.code, 600).trim();
+    if (!code) return void res.status(400).json({ error: "Paste the code from the Claude page." });
+    try { res.json(await finishClaudeLogin(code)); stateChanged(); } catch (error) { res.status(400).json({ error: (error as Error).message }); }
+  });
+  api.post("/setup/pane", async (req, res) => {
+    try { await openPane(str(req.body.pane, 40)); res.json({ ok: true }); } catch (error) { res.status(400).json({ error: (error as Error).message }); }
+  });
+  api.post("/setup/mail", async (_req, res) => { await openMail(); res.json({ ok: true }); });
+  api.post("/setup/browser", async (req, res) => {
+    void ensureBrowser();
+    const url = /^https:\/\//.test(str(req.body.url, 300)) ? str(req.body.url, 300) : "https://accounts.google.com";
+    res.json({ opened: openBotBrowser(url), browser: browserStatus() });
+  });
+  api.post("/setup/restart", (_req, res) => void res.json({ restarting: restartSoon() }));
   api.get("/thread/:id", (req, res) => {
     const id = String(req.params.id);
     if (state.groups.some((g) => g.id === id)) return void res.json({ messages: getThread(id, 200) });
