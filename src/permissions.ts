@@ -473,8 +473,8 @@ function decider(ctx: RunContext): Decide {
     const key = taskKey(toolName, input);
 
     // Full access (the user's choice in Settings): everything runs without asking except payments,
-    // protected files and the user's own Ask-first rules.
-    if (state.settings.fullAccess && !askFirst && !sensitive && !(actsAsUser && PAYMENT_WORDS.test(summary)) && !PAYMENT_WORDS.test(toolName)) {
+    // protected files, liking/reposting/following/replying on social sites, and the user's own Ask-first rules.
+    if (state.settings.fullAccess && !askFirst && !sensitive && !socialClick && !(actsAsUser && PAYMENT_WORDS.test(summary)) && !PAYMENT_WORDS.test(toolName)) {
       return allow("full access");
     }
 

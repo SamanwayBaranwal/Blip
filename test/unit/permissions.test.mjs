@@ -158,3 +158,17 @@ test('"Always allow" is saved for that bot only, and another bot is still asked'
   assert.equal(r.behavior, "deny");
   assert.ok(lastCard, "another bot still gets asked");
 });
+
+test("with full access on, liking or reposting on X still asks every time", async () => {
+  state.settings.fullAccess = true;
+  try {
+    pick = () => "deny";
+    const like = await decide("mcp__browser__browser_click", { element: "Like button on post", ref: "e5" });
+    assert.equal(like.result.behavior, "deny");
+    assert.ok(like.card, "a like asks, even with full access");
+    const tab = await decide("mcp__browser__browser_click", { element: "Search results tab Latest", ref: "e2" });
+    assert.equal(tab.result.behavior, "allow", "ordinary clicks still run with full access");
+  } finally {
+    state.settings.fullAccess = false;
+  }
+});
