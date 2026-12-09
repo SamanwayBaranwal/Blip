@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { findBin, opusArgs } from "./bins.js";
 import { config } from "./config.js";
+import { IS_WIN, powershell } from "./platform.js";
 
 // Voice in (Whisper, fully on this Mac) and voice out (macOS "say"), both via ffmpeg.
 const run = promisify(execFile);
@@ -13,13 +14,14 @@ const bin = findBin;
 
 function need(name: string, pkg: string): string {
   const found = bin(name);
-  if (!found) throw new Error(`Voice needs ${pkg}, which isn't installed on the Mac running Blip. In Terminal there, run: brew install ${pkg}`);
+  if (!found) throw new Error(IS_WIN ? `Voice needs ${pkg}, which isn't on this PC.` : `Voice needs ${pkg}, which isn't installed on the Mac running Blip. In Terminal there, run: brew install ${pkg}`);
   return found;
 }
 const tmpDir = path.join(config.dataDir, "voice");
 
 /** For the Mac access check: what voice messages still need, if anything. */
 export function voiceMissing(): string | undefined {
+  if (IS_WIN) return bin("ffmpeg") && bin("whisper-cli") && fs.existsSync(config.whisperModel) ? undefined : "Voice messages aren't available on Windows yet.";
   if (!bin("ffmpeg")) return "brew install ffmpeg";
   if (!bin("whisper-cli")) return "HOMEBREW_NO_AUTO_UPDATE=1 brew install whisper.cpp";
   if (!fs.existsSync(config.whisperModel)) return "./blip.sh setup (downloads the speech model)";
@@ -66,10 +68,20 @@ export async function speak(text: string): Promise<string> {
   fs.mkdirSync(tmpDir, { recursive: true });
   const base = path.join(tmpDir, `out-${Date.now()}`);
   const clean = text.replace(/[•*_#`]/g, "").slice(0, 2500);
-  const voice = await bestVoice();
-  await run("/usr/bin/say", [...(voice ? ["-v", voice] : []), "-o", `${base}.aiff`, clean], { timeout: 120_000 });
+  const raw = `${base}.${IS_WIN ? "wav" : "aiff"}`;
+  if (IS_WIN) {
+    // Windows' own speech voices (SAPI); the text goes in as base64, so any language survives the console
+    await powershell(
+      "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:BLIP_OUT); " +
+        "$s.Speak([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()))); $s.Dispose()",
+      { env: { BLIP_OUT: raw }, input: Buffer.from(clean).toString("base64"), timeout: 120_000 },
+    );
+  } else {
+    const voice = await bestVoice();
+    await run("/usr/bin/say", [...(voice ? ["-v", voice] : []), "-o", raw, clean], { timeout: 120_000 });
+  }
   const ff = need("ffmpeg", "ffmpeg");
-  await run(ff, ["-y", "-loglevel", "error", "-i", `${base}.aiff`, ...opusArgs(ff), `${base}.ogg`]);
-  fs.rmSync(`${base}.aiff`, { force: true });
+  await run(ff, ["-y", "-loglevel", "error", "-i", raw, ...opusArgs(ff), `${base}.ogg`]);
+  fs.rmSync(raw, { force: true });
   return `${base}.ogg`;
 }

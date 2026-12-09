@@ -535,3 +535,20 @@ To test end to end without the UI, call `POST /api/send` with the `blip=<code>` 
 - **Tested (2026-12-05):** both bundles built; under `env -i` with PATH=/usr/bin:/bin the arm64 app answered a real chat (29×31 → 899) on the Claude login, `/api/setup/status` says `bundled: true`; x64 answered under Rosetta; `Blip --serve` works; the Chromium fallback downloads and is used; the setup screens were clicked through with Playwright; the sign-in link comes back from `/setup/claude/start`. Unit test `app-bundle.test.mjs` (69 tests in all).
 - **Not tested yet:** SMAppService and popups naming "Blip" on a clean Mac user account, a full Claude sign-in by pasted code, bots browsing with the downloaded Chromium, signing/notarizing.
 - **Not done:** speech-to-text (whisper) in the bundle (voice checks are hidden when bundled), auto-update, the GitHub Release upload (the user does it), domain (`blipai.xyz` suggested).
+
+## Blip for Windows (2026-12-09, built, untested on a real PC)
+
+- **Build:** `zsh scripts/build-win.sh` (on a Mac; needs Go, `makensis`, and mingw-w64 for ffmpeg) → `dist-win/x64/Blip-Setup-x64.exe`. It's an NSIS per-user installer (`win-app/installer.nsi`, no admin) into `%LOCALAPPDATA%\Programs\Blip`, with `app\.blip-bundle`, so data goes to `%LOCALAPPDATA%\Blip`. It adds a Run key `Blip.exe --serve`, Start menu and desktop shortcuts, and an Apps & features entry; uninstall keeps the data. Node comes from nodejs.org (sha256-checked), cloudflared is the official exe, and ffmpeg is cross-compiled from ffmpeg.org source (`build-ffmpeg.sh win-x64`, with `h264_mf`, gdigrab and ddagrab).
+- **`win-app/` (Go, standard library only):**
+  - `Blip.exe`: `--serve` runs the service (Node in a kill-on-close job object, a restart loop, keeps the PC awake, `BLIP_SERVICE=1`); `--stop` stops it; with no arguments it opens the app window (Edge `--app`, signed in with the access code).
+  - `blip-input.exe`: SendInput, using the same line protocol as `mac-app/input.swift`.
+  - Built by `win-app/build.sh`, which also runs the Go tests.
+- **Server (`src/platform.ts`, with `IS_WIN` / `MACHINE`):**
+  - `winhide.ts` (main.ts's first import) hides every child console.
+  - **Screen:** ffmpeg gdigrab (`screen.captureArgs`). **Input:** `inputhelper.ts`. **Secrets:** DPAPI files in `data/secrets` via PowerShell.
+  - **Browser:** Chrome, else Edge (`--browser msedge`), else downloaded Chromium.
+  - **Shell:** the engine's PowerShell tool (`CLAUDE_CODE_USE_POWERSHELL_TOOL=1`). Permissions treat it like Bash, with case-insensitive rules and Windows commands that are never "Always allow".
+  - **Mac-only, hidden on Windows:** Calendar, Reminders, Contacts, Mail, Spotlight tools and voice. **Access check:** `checkPcAccess` (screen and the input helper).
+  - **App:** `state.platform`, and `M()` in `app.js` says "PC" or "Mac".
+- **Tests:** `test/unit/windows.test.mjs` runs the Windows logic on a Mac with `BLIP_PLATFORM=win32`; 79 unit tests in all.
+- **Not tested yet:** everything on a real Windows PC (the user's friend tests it first). Don't add the Windows download to the README, the site or the release before that.

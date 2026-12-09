@@ -43,6 +43,8 @@ const COMMIT_WORDS = /\b(send|post|publish|submit|reply|forward|pay|payment|purc
 const SOCIAL_CLICK = /\b(like|unlike|repost|retweet|follow|unfollow|quote|reply|bookmark|subscribe|join)\b/i;
 const PAYMENT_WORDS = /\b(pay|payment|purchase|buy|order|checkout|check out|place order|transfer|withdraw|subscribe|card number|cvv)\b/i;
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
+// The engine's terminals: Bash (Mac, and Windows with Git Bash) and PowerShell (Windows). Same rules for both.
+const SHELLS = new Set(["Bash", "PowerShell"]);
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 // Whole words only: "checkout_cart" or "get_or_create_order" are not reads.
 const READ_VERBS = new Set(["get", "list", "search", "read", "fetch", "find", "query", "describe", "view", "show", "lookup", "retrieve", "count"]);
@@ -129,7 +131,8 @@ function mainArg(toolName: string, input: Record<string, unknown>): string {
   return String(input.command ?? input.file_path ?? input.notebook_path ?? input.url ?? input.app ?? "");
 }
 
-const SIMPLE_COMMAND = (cmd: string) => !/[;&|`<>$\n]/.test(cmd);
+// No chaining, pipes, redirects or substitution; PowerShell also runs code in (…) and {…}.
+const SIMPLE_COMMAND = (cmd: string) => !/[;&|`<>$\n(){}]/.test(cmd);
 // Commands that can run anything (interpreters, shells, wrappers) or destroy things never get a standing rule:
 // "always allow python3" would also allow `python3 -c "<anything>"`.
 const NEVER_ALWAYS = [
@@ -137,15 +140,26 @@ const NEVER_ALWAYS = [
   "bash", "sh", "zsh", "fish", "python", "python3", "node", "perl", "ruby", "php", "deno", "bun", "env", "xargs",
   "find", "git", "npm", "npx", "pnpm", "yarn", "pip", "pip3", "brew", "open", "command", "exec", "eval", "nice", "time",
   "nohup", "timeout", "watch", "ssh", "scp", "rsync", "mv", "cp", "ln", "kill", "killall", "pkill", "defaults", "crontab", "tee",
+  // Windows: shells, script hosts, downloads, deleting, the registry, scheduled tasks and services, installers
+  "powershell", "pwsh", "cmd", "start", "start-process", "saps", "invoke-expression", "iex", "invoke-command", "icm", "invoke-item", "ii",
+  "invoke-webrequest", "iwr", "invoke-restmethod", "irm", "start-bitstransfer", "bitsadmin", "certutil",
+  "remove-item", "ri", "del", "erase", "rd", "rmdir", "rm", "clear-content", "set-content", "add-content", "out-file", "new-item", "ni",
+  "copy-item", "copy", "cpi", "xcopy", "robocopy", "move-item", "move", "mi", "rename-item", "ren", "mklink",
+  "reg", "regedit", "set-itemproperty", "sp", "new-itemproperty", "remove-itemproperty", "schtasks", "register-scheduledtask", "sc", "new-service",
+  "set-service", "stop-service", "net", "netsh", "set-executionpolicy", "runas", "takeown", "icacls", "cmdkey", "vaultcmd",
+  "taskkill", "stop-process", "spps", "wsl", "bash.exe", "rundll32", "mshta", "cscript", "wscript", "msiexec", "winget", "choco", "scoop",
+  "start-job", "add-type", "set-alias", "new-alias", "format-volume", "diskpart", "bcdedit", "vssadmin", "wmic", "invoke-cimmethod",
 ];
 
 /** The rule an "Always allow" tap would save, or undefined if this action is too risky to auto-approve forever. */
 function proposedAllowRule(toolName: string, input: Record<string, unknown>): Omit<Rule, "id"> | undefined {
-  if (toolName === "Bash") {
+  if (SHELLS.has(toolName)) {
     const cmd = String(input.command ?? "").trim();
     const word = cmd.split(/\s+/)[0];
-    if (!word || !SIMPLE_COMMAND(cmd) || NEVER_ALWAYS.includes(word) || word.includes("/")) return undefined;
-    return { effect: "allow", tool: "Bash", match: `${word} ` };
+    // Windows doesn't care about case or ".exe": "Remove-Item", "REMOVE-ITEM" and "cmd.exe" are the same commands
+    const plain = word?.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
+    if (!word || !plain || !SIMPLE_COMMAND(cmd) || NEVER_ALWAYS.includes(plain) || /[\/\\:]/.test(word)) return undefined;
+    return { effect: "allow", tool: toolName, match: `${word} ` };
   }
   if (WRITE_TOOLS.has(toolName) || INTERACTIVE.has(toolName) || toolName === "mcp__blip__add_connector") return undefined;
   if (toolName.startsWith("mcp__") && !toolName.startsWith("mcp__blip__")) return undefined; // connector writes
@@ -157,12 +171,12 @@ const NO_TASK_ALLOW = new Set([
   "mcp__browser__browser_press_key", "mcp__browser__browser_evaluate", "mcp__browser__browser_run_code_unsafe", "mcp__blip__mac_key",
 ]);
 
-/** Key for "Allow for this task": per tool, and per command name for Bash. */
+/** Key for "Allow for this task": per tool, and per command name for a terminal. */
 function taskKey(toolName: string, input: Record<string, unknown>) {
   if (NO_TASK_ALLOW.has(toolName)) return undefined;
-  if (toolName !== "Bash") return toolName;
+  if (!SHELLS.has(toolName)) return toolName;
   const cmd = String(input.command ?? "").trim();
-  return SIMPLE_COMMAND(cmd) ? `Bash:${cmd.split(/\s+/)[0]}` : undefined;
+  return SIMPLE_COMMAND(cmd) ? `${toolName}:${cmd.split(/\s+/)[0]}` : undefined;
 }
 
 const toolMatches = (pattern: string, toolName: string) =>
@@ -175,8 +189,9 @@ function matchingRule(effect: Rule["effect"], toolName: string, input: Record<st
     if (!r.match) return true;
     if (effect === "ask") return `${summary}\n${JSON.stringify(input)}`.toLowerCase().includes(r.match.toLowerCase());
     const arg = mainArg(toolName, input);
-    if (toolName === "Bash" && !SIMPLE_COMMAND(arg)) return false; // "ls && rm -rf x" can't ride on "ls"
-    return (arg + " ").startsWith(r.match);
+    if (SHELLS.has(toolName) && !SIMPLE_COMMAND(arg)) return false; // "ls && rm -rf x" can't ride on "ls"
+    // PowerShell ignores case ("Get-Date" is "get-date"); Bash doesn't
+    return toolName === "PowerShell" ? (arg + " ").toLowerCase().startsWith(r.match.toLowerCase()) : (arg + " ").startsWith(r.match);
   });
 }
 
@@ -197,6 +212,7 @@ export function addRule(rule: Omit<Rule, "id">) {
 export function describeAction(toolName: string, input: Record<string, unknown>): string {
   const name = toolName.replace(/^mcp__browser__browser_/, "browser ").replace(/^mcp__blip__/, "").replace(/^mcp__/, "");
   if (toolName === "Bash") return `Run in terminal:\n${String(input.command)}`;
+  if (toolName === "PowerShell") return `Run in PowerShell:\n${String(input.command)}`;
   if (WRITE_TOOLS.has(toolName)) return `${name} file:\n${String(input.file_path ?? input.notebook_path)}`;
   if (READ_TOOLS.has(toolName)) return `${name}:\n${String(input.file_path ?? input.path ?? input.pattern)}`;
   if (toolName === "mcp__blip__mac_type") return `Type on the Mac:\n${String(input.text)}`;
@@ -443,8 +459,9 @@ function decider(ctx: RunContext): Decide {
       if (access === "read" && !connectorReadOnly) return deny(`The ${connectorName} connector is read-only. Ask the user to give it full access with /connectors.`);
     }
 
-    // Reading the Keychain from the terminal would reveal secrets: always the user's call.
-    const keychain = toolName === "Bash" && /\bsecurity\b|keychain/i.test(String(input.command ?? ""));
+    // Reading the Keychain (Windows: the DPAPI vault, saved credentials) from a terminal would reveal secrets:
+    // always the user's call.
+    const keychain = SHELLS.has(toolName) && /\bsecurity\b|keychain|protecteddata|unprotect|cmdkey|vaultcmd|credread|credential|[\\/]data[\\/]secrets/i.test(String(input.command ?? ""));
     const sensitive = keychain || (target ? isSensitive(target, { searchesFolder }) || (WRITE_TOOLS.has(toolName) && isWriteProtected(target)) : false);
     const askFirst = matchingRule("ask", toolName, input, summary);
     // Commit-like clicks, keystrokes and connector writes ("Send", "Pay", "Delete", "Accept offer") always ask.

@@ -1,8 +1,13 @@
 import { execFile, spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { promisify } from "node:util";
+import { config } from "./config.js";
+import { IS_WIN, powershell } from "./platform.js";
 import { save, state } from "./store.js";
 
-// The secrets vault (Grok Bot's masked secret requests). Passwords and API keys live in the Mac's Keychain,
+// The secrets vault (Grok Bot's masked secret requests). Passwords and API keys live in the Mac's Keychain
+// (on Windows: encrypted with the signed-in user's own Windows key, DPAPI, in Blip's protected data folder),
 // never in chats, files or logs. Bots only ever see a placeholder, {{secret:name}}; Blip fills in the real
 // value at the moment an approved action runs, and scrubs it from anything a tool sends back.
 
@@ -13,6 +18,22 @@ const values = new Map<string, string>(); // in memory, for filling in and scrub
 
 // Tests use a pretend Keychain held in memory (BLIP_TEST_KEYCHAIN=memory), so they never touch the real one.
 const fakeKeychain = process.env.BLIP_TEST_KEYCHAIN === "memory" ? new Map<string, string>() : undefined;
+
+// ---------------------------------------------------------------- Windows: DPAPI files
+// Only this Windows account can decrypt them. Values travel as base64 through stdin and stdout (never on a
+// command line or in the script), and the file path through an environment variable.
+const winFile = (name: string) => path.join(config.dataDir, "secrets", `${name}.bin`);
+const PS_PROTECT = "Add-Type -AssemblyName System.Security; $b = [Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); [IO.File]::WriteAllBytes($env:BLIP_SECRET_FILE, [Security.Cryptography.ProtectedData]::Protect($b, $null, 'CurrentUser'))";
+const PS_UNPROTECT = "Add-Type -AssemblyName System.Security; [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($env:BLIP_SECRET_FILE), $null, 'CurrentUser')))";
+async function winSave(name: string, value: string) {
+  fs.mkdirSync(path.dirname(winFile(name)), { recursive: true, mode: 0o700 });
+  await powershell(PS_PROTECT, { env: { BLIP_SECRET_FILE: winFile(name) }, input: Buffer.from(value).toString("base64") });
+}
+async function winRead(name: string): Promise<string | undefined> {
+  if (!fs.existsSync(winFile(name))) return undefined;
+  const out = await powershell(PS_UNPROTECT, { env: { BLIP_SECRET_FILE: winFile(name) } });
+  return Buffer.from(out.trim(), "base64").toString("utf8");
+}
 
 export const cleanName = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 export const hasSecret = (name: string) => state.secrets.some((s) => s.name === cleanName(name));
@@ -25,6 +46,7 @@ export async function saveSecret(rawName: string, value: string, note = "") {
   if (!value) throw new Error("The secret is empty.");
   if (/[\r\n]/.test(value)) throw new Error("A secret can't contain line breaks.");
   if (fakeKeychain) fakeKeychain.set(name, value);
+  else if (IS_WIN) await winSave(name, value).catch((e: Error) => { throw new Error(`Windows couldn't save it: ${e.message}`); });
   else await new Promise<void>((resolve, reject) => {
     const p = spawn("/usr/bin/security", ["add-generic-password", "-U", "-s", SERVICE, "-a", name, "-l", `Blip: ${name}`, "-w"], { stdio: ["pipe", "ignore", "pipe"] });
     let err = "";
@@ -45,6 +67,11 @@ export const readSecretValue = (name: string) => readSecret(cleanName(name));
 async function readSecret(name: string): Promise<string | undefined> {
   if (values.has(name)) return values.get(name);
   if (fakeKeychain) return fakeKeychain.get(name);
+  if (IS_WIN) {
+    const value = await winRead(name).catch(() => undefined);
+    if (value !== undefined) values.set(name, value);
+    return value;
+  }
   try {
     const { stdout } = await run("/usr/bin/security", ["find-generic-password", "-s", SERVICE, "-a", name, "-w"]);
     const value = stdout.replace(/\n$/, "");
@@ -58,6 +85,7 @@ async function readSecret(name: string): Promise<string | undefined> {
 export async function deleteSecret(rawName: string) {
   const name = cleanName(rawName);
   if (fakeKeychain) fakeKeychain.delete(name);
+  else if (IS_WIN) fs.rmSync(winFile(name), { force: true });
   else await run("/usr/bin/security", ["delete-generic-password", "-s", SERVICE, "-a", name]).catch(() => {});
   values.delete(name);
   state.secrets = state.secrets.filter((s) => s.name !== name);
@@ -68,6 +96,16 @@ export async function deleteSecret(rawName: string) {
 export async function keychainWorks() {
   if (fakeKeychain) return true;
   const probe = `ok-${Date.now()}`;
+  if (IS_WIN) {
+    try {
+      await winSave("blip-selftest", probe);
+      return (await winRead("blip-selftest")) === probe;
+    } catch {
+      return false;
+    } finally {
+      fs.rmSync(winFile("blip-selftest"), { force: true });
+    }
+  }
   try {
     await new Promise<void>((resolve, reject) => {
       const p = spawn("/usr/bin/security", ["add-generic-password", "-U", "-s", SERVICE, "-a", "blip-selftest", "-w"], { stdio: ["pipe", "ignore", "ignore"] });
@@ -108,7 +146,7 @@ export async function fillSecrets<T>(input: T): Promise<T> {
   const found = new Map<string, string>();
   for (const name of names) {
     const value = await readSecret(name);
-    if (value === undefined) throw new Error(`The secret "${name}" isn't in the Keychain any more.`);
+    if (value === undefined) throw new Error(`The secret "${name}" isn't in the ${IS_WIN ? "vault" : "Keychain"} any more.`);
     found.set(name, value);
     const meta = state.secrets.find((s) => s.name === name);
     if (meta) meta.lastUsedAt = new Date().toISOString();

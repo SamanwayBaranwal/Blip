@@ -36,9 +36,7 @@ export async function startTeaching(botId: string, title: string) {
   if (!ff) throw new Error("Recording needs ffmpeg on the Blip Mac: brew install ffmpeg");
   const dir = path.join(config.dataDir, "teach", String(Date.now()));
   fs.mkdirSync(dir, { recursive: true });
-  const source = process.env.BLIP_SCREEN_TEST
-    ? ["-re", "-f", "lavfi", "-i", "testsrc2=size=1440x900:rate=5"]
-    : ["-f", "avfoundation", "-capture_cursor", "1", "-capture_mouse_clicks", "1", "-framerate", "5", "-i", `${await screen.captureDevice()}:none`];
+  const source = await screen.captureArgs(5, { clicks: true });
   // Small and light: 2 frames a second at 1280 wide is plenty to see every step.
   const proc = spawn(ff, ["-hide_banner", "-loglevel", "error", ...source, "-t", String(MAX_SECONDS), "-vf", "fps=2,scale=1280:-2", ...h264Args(ff, 2500), "-pix_fmt", "yuv420p", "-y", path.join(dir, "demo.mp4")], {
     stdio: ["pipe", "ignore", "pipe"],

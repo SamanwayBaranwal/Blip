@@ -26,7 +26,7 @@ async function api(path, { method = "GET", body } = {}) {
     });
   } catch (error) {
     reachable(false);
-    throw new Error("Can't reach your Mac right now.");
+    throw new Error(`Can't reach your ${M()} right now.`);
   }
   // A proxy in front (Tailscale) answers 502/503/504 while Blip itself is down.
   reachable(![502, 503, 504].includes(res.status));
@@ -227,8 +227,16 @@ function PrivacySection({ st }) {
 const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch {} }; // Android only; iPhone ignores it
 const fail = (e) => toast(e?.message || String(e));
 
+// The computer Blip runs on: "Mac" or "PC". Remembered, so the offline screen still names the right one.
+let PLATFORM = (() => { try { return localStorage.getItem("blip-platform") || "mac"; } catch { return "mac"; } })();
+const WIN = () => PLATFORM === "windows";
+const M = () => (WIN() ? "PC" : "Mac");
 async function loadState() {
   store.state = await api("/state");
+  if (store.state.platform && store.state.platform !== PLATFORM) {
+    PLATFORM = store.state.platform;
+    try { localStorage.setItem("blip-platform", PLATFORM); } catch {}
+  }
   nativeBadge(store.state.runtime?.pendingCards);
   emit();
 }
@@ -730,7 +738,7 @@ function Login({ onDone }) {
   return html`<div class="login"><form class="login-box" onSubmit=${submit}>
     <div style="margin:0 auto"><${Blip} size=${84} /></div>
     <h1>Blip</h1>
-    <p>${failed ? "That link didn't work. " : ""}On your Mac, open Blip and go to <b>Settings → Connect your phone</b>. Type the 6-digit code it shows.</p>
+    <p>${failed ? "That link didn't work. " : ""}On your ${M()}, open Blip and go to <b>Settings → Connect your phone</b>. Type the 6-digit code it shows.</p>
     <input class="input" style="text-align:center;font-size:20px;letter-spacing:0.18em;height:52px" placeholder="000 000" value=${code} onInput=${(e) => setCode(e.target.value)} autocomplete="one-time-code" inputmode="text" autofocus />
     <p class="hint">Or paste the access code from <code>~/Blip/blip.sh link</code>.</p>
     <button class="btn primary" disabled=${!code.trim() || busy}>${busy ? "Checking…" : "Open"}</button>
@@ -1433,9 +1441,9 @@ function Composer({ bot, st, onModel, preset, clearPreset }) {
     { cmd: "new", label: "Start a new chat (memory is kept)", run: () => api(bot.group ? `/groups/${bot.id}/fresh` : `/bots/${bot.id}/fresh`, { method: "POST" }).then(() => loadThread(bot.id)).then(() => toast("New chat")) },
     ...(running ? [{ cmd: "stop", label: "Stop the task in progress", run: () => api("/stop", { method: "POST", body: { botId: bot.id } }) }] : []),
     ...(st?.voiceIn !== false ? [{ cmd: "talk", label: "Hands-free voice conversation", run: () => (speakText(""), setTalk(true)) }] : []),
-    { cmd: "remote", label: "See and control the Mac's screen", run: () => ui.setControl(true) },
+    { cmd: "remote", get label() { return `See and control the ${M()}'s screen`; }, run: () => ui.setControl(true) },
     { cmd: "skills", label: "Your skills: run, edit, record", run: () => ui.openSheet({ type: "skills" }) },
-    { cmd: "teach", label: "Teach a task by doing it once on the Mac", run: () => ui.openSheet({ type: "skills" }) },
+    { cmd: "teach", get label() { return `Teach a task by doing it once on the ${M()}`; }, run: () => ui.openSheet({ type: "skills" }) },
     { cmd: "routines", label: "Scheduled and event routines", run: () => ui.openSheet({ type: "routines" }) },
     { cmd: "checkin", label: "Look around now for anything slipping", run: () => api("/proactive/run", { method: "POST" }).then((r) => toast(r.started ? "Checking in. Anything useful shows up as a suggestion." : "A check-in is already running")) },
   ];
@@ -1690,13 +1698,13 @@ function ComputerPanel({ setControl, control }) {
   // While full-screen control is open it has its own stream; two at once would halve the frame rate.
   const info = useScreenStream(img, { w: 960, fps: 4 }, !control);
   return html`<div style="display:grid;gap:12px">
-    <button class="btn primary" style="height:44px" onClick=${() => setControl(true)}><${I.computer} /> Control this Mac</button>
+    <button class="btn primary" style="height:44px" onClick=${() => setControl(true)}><${I.computer} /> Control this ${M()}</button>
     <div class="screen-box">
-      <img ref=${img} alt="Your Mac's screen" draggable="false" />
+      <img ref=${img} alt=${`Your ${M()}'s screen`} draggable="false" />
       <span class="chip screen-badge">${info.live ? `Live · ${info.fps} fps` : info.slow ? "Snapshots" : "Connecting…"}</span>
     </div>
     ${info.error && !info.live ? html`<div class="card-note">${info.error}</div>` : null}
-    <p class="hint">This is your bots' computer, live. Tap “Control this Mac” for full-screen control like Chrome Remote Desktop: use it for passwords, codes and payments. The bot never sees what you type there.</p>
+    <p class="hint">This is your bots' computer, live. Tap “Control this ${M()}” for full-screen control like Chrome Remote Desktop: use it for passwords, codes and payments. The bot never sees what you type there.</p>
   </div>`;
 }
 
@@ -1785,7 +1793,7 @@ function useRemoteLink(canvasRef, quality, enabled, onClip) {
             setInfo((i) => ({ ...i, rtt: lastRtt }));
           }
           else if (m.t === "clip") clipRef.current?.(m.text);
-          else if (m.t === "clip-set") toast("Copied to the Mac's clipboard");
+          else if (m.t === "clip-set") toast(`Copied to the ${M()}'s clipboard`);
           else if (m.t === "health" && qualityRef.current === "auto") {
             // Auto quality: step down as soon as frames are being skipped, back up after a calm 20 s.
             const now = Date.now();
@@ -2151,12 +2159,12 @@ function RemoteView({ onClose }) {
   const sendClipboard = async () => {
     let text = null;
     try { text = await navigator.clipboard.readText(); } catch {}
-    if (text == null) text = prompt("Text to put on the Mac's clipboard:");
+    if (text == null) text = prompt(`Text to put on the ${M()}'s clipboard:`);
     if (!text) return;
     if (!link.send({ t: "clip-set", text })) toast("Clipboard needs the live connection");
   };
   const cursorStyle = `left:${cursor.x * 100}%;top:${cursor.y * 100}%`;
-  return html`<div class="remote" role="dialog" aria-label="Control your Mac">
+  return html`<div class="remote" role="dialog" aria-label=${`Control your ${M()}`}>
     <div class="remote-top">
       ${fallback
         ? html`<span class=${`chip ${info.live ? "live" : ""}`}>${info.live ? `Live · ${info.fps} fps` : info.slow ? "Snapshots (slow link)" : info.error ? "Not connected" : "Connecting…"}</span>`
@@ -2170,8 +2178,8 @@ function RemoteView({ onClose }) {
       onClick=${onClick} onDblClick=${onDblClick} onContextMenu=${onContextMenu} onWheel=${onWheel}>
       <div class="remote-canvas" style=${`transform:translate(${view.tx}px,${view.ty}px) scale(${view.s})`}>
         <div class="remote-frame">
-          <canvas ref=${canvas} class="remote-video" style=${fallback ? "display:none" : ""} aria-label="Your Mac's screen" />
-          <img ref=${img} alt="Your Mac's screen" draggable="false" style=${fallback ? "" : "display:none"} />
+          <canvas ref=${canvas} class="remote-video" style=${fallback ? "display:none" : ""} aria-label=${`Your ${M()}'s screen`} />
+          <img ref=${img} alt=${`Your ${M()}'s screen`} draggable="false" style=${fallback ? "" : "display:none"} />
           ${mode === "trackpad" ? html`<span class="remote-cursor" style=${cursorStyle}><svg viewBox="0 0 24 24"><path d="M5 3v16l4.5-4 3 7 3-1.3-3-6.7H18z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg></span>` : null}
         </div>
       </div>
@@ -2179,15 +2187,15 @@ function RemoteView({ onClose }) {
         ? info.error && !info.live && !info.slow ? html`<div class="remote-error">${info.error}</div>` : null
         : link.info.error && !link.info.live ? html`<div class="remote-error">${link.info.error}</div>` : null}
       ${clip !== null
-        ? html`<div class="remote-clip" onPointerDown=${(e) => e.stopPropagation()} onPointerUp=${(e) => e.stopPropagation()} onClick=${(e) => e.stopPropagation()} onDblClick=${(e) => e.stopPropagation()}><b>Mac clipboard</b><div class="remote-clip-text">${clip || "(empty)"}</div>
+        ? html`<div class="remote-clip" onPointerDown=${(e) => e.stopPropagation()} onPointerUp=${(e) => e.stopPropagation()} onClick=${(e) => e.stopPropagation()} onDblClick=${(e) => e.stopPropagation()}><b>${M()} clipboard</b><div class="remote-clip-text">${clip || "(empty)"}</div>
             <div style="display:flex;gap:8px"><button class="btn small primary" onClick=${() => (navigator.clipboard ? navigator.clipboard.writeText(clip).then(() => toast("Copied to this device")).catch(() => toast("Select the text and copy it")) : toast("Select the text and copy it"))}>Copy here</button>
             <button class="btn small" onClick=${() => setClip(null)}>Close</button></div></div>`
         : null}
     </div>
     ${keysOpen
       ? html`<div class="remote-keys">${REMOTE_KEYS.map(([label, k]) => html`<button class="btn small" onClick=${() => pressKey(k)}>${label}</button>`)}
-          <button class="btn small" onClick=${sendClipboard}>Paste to Mac clipboard</button>
-          <button class="btn small" onClick=${() => (link.send({ t: "clip-get" }) ? null : toast("Clipboard needs the live connection"))}>Get Mac clipboard</button></div>`
+          <button class="btn small" onClick=${sendClipboard}>Paste to ${M()} clipboard</button>
+          <button class="btn small" onClick=${() => (link.send({ t: "clip-get" }) ? null : toast("Clipboard needs the live connection"))}>Get ${M()} clipboard</button></div>`
       : null}
     <div class="remote-bar">
       <${Seg} value=${mode} options=${[["trackpad", "Trackpad"], ["touch", "Touch"]]} onChange=${setMode} />
@@ -2197,7 +2205,7 @@ function RemoteView({ onClose }) {
       <select class="input" style="height:30px;width:auto;flex:none;padding:0 8px;font-size:13px" value=${quality} onChange=${(e) => setQuality(e.target.value)} aria-label="Stream quality">
         ${Object.entries(REMOTE_QUALITY).map(([k, q]) => html`<option value=${k}>${q.label}</option>`)}
       </select>
-      <input ref=${kbd} class="remote-kbd" value="··" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" onBeforeInput=${onBeforeInput} onKeyDown=${onKbdKey} aria-label="Type on your Mac" />
+      <input ref=${kbd} class="remote-kbd" value="··" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" onBeforeInput=${onBeforeInput} onKeyDown=${onKbdKey} aria-label=${`Type on your ${M()}`} />
     </div>
     <p class="remote-help">${mode === "trackpad"
       ? "Drag to move the pointer · tap to click · tap twice to double-click · two-finger tap for right-click · two fingers up and down to scroll · hold, then drag to drag · pinch to zoom"
@@ -2344,11 +2352,11 @@ function SkillsSheet({ botId, onClose, setControl, initial }) {
   const record = (e) => {
     e.preventDefault();
     api("/teach/start", { method: "POST", body: { botId, title } })
-      .then(() => { toast("Recording. Do the task on the Mac, then tap Stop."); onClose(); if (coarse) setControl?.(true); })
+      .then(() => { toast(`Recording. Do the task on the ${M()}, then tap Stop.`); onClose(); if (coarse) setControl?.(true); })
       .catch(fail);
   };
   const walkthrough = () =>
-    api("/send", { method: "POST", body: { botId, text: "I want to teach you a task so you can do it again later. Ask me what you need, then walk through it with me step by step (do the steps on this Mac as we go so we know they work). Note the criteria and edge cases I mention. When we're done, save it with save_skill and tell me how to run it." } })
+    api("/send", { method: "POST", body: { botId, text: "I want to teach you a task so you can do it again later. Ask me what you need, then walk through it with me step by step (do the steps on this computer as we go so we know they work). Note the criteria and edge cases I mention. When we're done, save it with save_skill and tell me how to run it." } })
       .then(onClose)
       .catch(fail);
   if (editing) {
@@ -2372,7 +2380,7 @@ function SkillsSheet({ botId, onClose, setControl, initial }) {
       <input id="teach-title" class="input" placeholder="What's the task? e.g. Download my bank statement" value=${title} onInput=${(e) => setTitle(e.target.value)} />
       <button class="btn small primary" disabled=${!title.trim()}><span class="rec-dot" /> Record</button>
     </form>
-    <p class="hint">Do it once on the Mac (up to 10 minutes), at the Mac or with remote control. Blip watches, then writes the steps and asks about anything unclear. Passwords you type are never shown to it.</p>
+    <p class="hint">Do it once on the ${M()} (up to 10 minutes), at the ${M()} or with remote control. Blip watches, then writes the steps and asks about anything unclear. Passwords you type are never shown to it.</p>
     <button class="btn small" style="margin-bottom:6px" onClick=${walkthrough}>Or explain it in the chat instead</button>
     <div style="display:flex;justify-content:space-between;align-items:center"><div class="section-title">Saved skills</div>
       <button class="btn small" onClick=${() => importInput.current.click()}>Import</button>
@@ -2461,7 +2469,7 @@ function PairPhone() {
       : html`<div class="row" style="border:1px solid var(--line);border-radius:14px;display:grid;gap:12px">
           <div style="display:flex;align-items:baseline;gap:12px"><b style="font:600 34px var(--mono);letter-spacing:0.12em">${pair.pin.slice(0, 3)} ${pair.pin.slice(3)}</b><span class="hint">expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</span></div>
           <ol class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px">
-            <li>On your phone, open ${links.length ? html`<b style="color:var(--text)">${links[0]}</b>` : "this Mac's address"} in Safari (iPhone) or Chrome (Android).</li>
+            <li>On your phone, open ${links.length ? html`<b style="color:var(--text)">${links[0]}</b>` : `this ${M()}'s address`} in Safari (iPhone) or Chrome (Android).</li>
             <li>iPhone: tap Share, then <b style="color:var(--text)">Add to Home Screen</b>. Android: tap <b style="color:var(--text)">Install app</b>.</li>
             <li>Open Blip from the Home Screen and type this code.</li>
           </ol>
@@ -2518,7 +2526,7 @@ function HeartbeatRow({ h, reload }) {
     ${hb?.set && !editing
       ? html`<div class="row"><div class="grow"><b>On</b><span>${hb.last ? `Last ping ${fmtDay(Date.parse(hb.last.at))} · ${hb.last.ok ? "received" : "failed"}` : "Pinging every 5 minutes"}</span></div>
           <button class="btn small" onClick=${() => setEditing(true)}>Change</button></div>`
-      : html`<p class="hint" style="margin-top:0">A Mac that's off can't warn you. Make a free check at healthchecks.io (period 5 minutes, grace 10), paste its ping link here, and it emails or texts you when Blip goes quiet.</p>
+      : html`<p class="hint" style="margin-top:0">A ${M()} that's off can't warn you. Make a free check at healthchecks.io (period 5 minutes, grace 10), paste its ping link here, and it emails or texts you when Blip goes quiet.</p>
         <form class="type-row" onSubmit=${save}>
           <input id="heartbeat-url" class="input" placeholder="https://hc-ping.com/…" value=${url} onInput=${(e) => setUrl(e.target.value)} autocapitalize="off" />
           ${hb?.set
@@ -2545,16 +2553,16 @@ function HealthSection() {
       .finally(() => { setBusy(null); setArmed(false); });
   };
   const b = h?.lastBackup, t = h?.lastSelfTest;
-  return html`<div class="section-title" id="this-mac">This Mac</div>
+  return html`<div class="section-title" id="this-mac">This ${M()}</div>
     <div class="list">
       <div class="row"><div class="grow"><b>Self-test</b><span>${t ? `${t.passed}/${t.total} passed · ${fmtDay(Date.parse(t.at))}${t.failures.length ? ` · ${t.failures.join("; ")}` : ""}` : "Runs every night at 03:40"}</span></div>
         <button class="btn small" disabled=${!!busy} onClick=${() => act("selftest", (r) => `${r.passed}/${r.total} checks passed`)}>${busy === "selftest" ? "Testing…" : "Run now"}</button></div>
-      <div class="row"><div class="grow"><b>Backup</b><span>${b ? (b.ok ? `${fmtDay(Date.parse(b.at))} · ${b.bytes >= 1e6 ? `${(b.bytes / 1e6).toFixed(0)} MB` : `${Math.max(1, Math.round(b.bytes / 1e3))} KB`} · 14 kept` : `Failed: ${b.error}`) : "Every night at 03:30, kept on this Mac"}</span></div>
+      <div class="row"><div class="grow"><b>Backup</b><span>${b ? (b.ok ? `${fmtDay(Date.parse(b.at))} · ${b.bytes >= 1e6 ? `${(b.bytes / 1e6).toFixed(0)} MB` : `${Math.max(1, Math.round(b.bytes / 1e3))} KB`} · 14 kept` : `Failed: ${b.error}`) : `Every night at 03:30, kept on this ${M()}`}</span></div>
         <button class="btn small" disabled=${!!busy} onClick=${() => act("backup", (r) => (r.ok ? "Backed up" : `Backup failed: ${r.error}`))}>${busy === "backup" ? "Backing up…" : "Back up now"}</button></div>
       ${h ? html`<div class="row"><div class="grow"><b>Running</b><span>Up ${dur(h.uptimeSeconds * 1000)} · ${h.engines.running} engine${h.engines.running === 1 ? "" : "s"} · ${h.diskFreeGB} GB free · v${h.version}</span></div></div>` : null}
     </div>
     <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
-      <button class="btn small" disabled=${!!busy} onClick=${checkAccess}>${busy === "check" ? "Checking… (macOS may ask for permission)" : "Check Mac access"}</button>
+      <button class="btn small" disabled=${!!busy} onClick=${checkAccess}>${busy === "check" ? (WIN() ? "Checking…" : "Checking… (macOS may ask for permission)") : `Check ${M()} access`}</button>
       ${access ? html`<span class="hint">${access.passed}/${access.total} working</span>` : null}
     </div>
     ${access
@@ -2562,7 +2570,7 @@ function HealthSection() {
           <span class="state-dot" style=${c.ok ? "" : "color:var(--danger)"}><${c.ok ? I.okCircle : I.xCircle} /></span>
           <div class="grow"><b>${c.name}</b><span>${c.ok ? c.detail : c.fix || c.detail}</span></div>
         </div>`)}</div>`
-      : html`<p class="hint">Tries Calendar, Reminders, Contacts, Mail, file search, screen recording, mouse control and voice for real (a test event and reminder are made and deleted). Run it once on the Blip Mac after setup.</p>`}
+      : html`<p class="hint">${WIN() ? "Tries screen capture and mouse and keyboard control for real. Run it once on the Blip PC after setup." : "Tries Calendar, Reminders, Contacts, Mail, file search, screen recording, mouse control and voice for real (a test event and reminder are made and deleted). Run it once on the Blip Mac after setup."}</p>`}
     <p class="hint">Stuck? <b>Recover</b> stops tasks and restarts the engines and the browser; nothing is lost. <b>Reset</b> also starts a fresh chat for every bot (memory, routines and secrets stay).</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" disabled=${!!busy} onClick=${() => act("recover")}>${busy === "recover" ? "Recovering…" : "Recover"}</button>
@@ -2614,7 +2622,7 @@ function SettingsSheet({ st, onClose, focus }) {
     ${st.authMode === "plan"
       ? html`<div class="row" style="border:1px solid var(--line);border-radius:14px;display:block">
           <div style="display:flex;align-items:center;gap:8px"><span class="pip" /><b style="font-weight:500">Running on your Claude plan</b></div>
-          <p class="hint" style="margin:6px 0 0">Using the Claude account signed in on this Mac. Plan usage limits apply; costs shown are estimates. Add an API key later for pay-as-you-go with a daily cap.</p>
+          <p class="hint" style="margin:6px 0 0">Using the Claude account signed in on this ${M()}. Plan usage limits apply; costs shown are estimates. Add an API key later for pay-as-you-go with a daily cap.</p>
         </div>
         <${ConnectClaude} />`
       : html`<div class="row" style="border:1px solid var(--line);border-radius:14px"><span class="pip" /><div class="grow"><b>Anthropic API key</b><span>Pay-as-you-go, capped by your daily budget.</span></div></div>`}
@@ -2644,7 +2652,7 @@ function SettingsSheet({ st, onClose, focus }) {
     </form>
 
     <div class="section-title">Secrets</div>
-    <p class="hint" style="margin-top:0">Passwords and API keys, kept in this Mac's Keychain. Bots use them by name and never see the values; each use asks you first.</p>
+    <p class="hint" style="margin-top:0">Passwords and API keys, kept ${WIN() ? "encrypted on this PC" : "in this Mac's Keychain"}. Bots use them by name and never see the values; each use asks you first.</p>
     ${secrets?.length
       ? html`<div class="list">${secrets.map((x) => html`<div class="row"><div class="grow"><b>${x.name}</b><span>${x.note || "Saved"}${x.lastUsedAt ? ` · last used ${fmtDay(Date.parse(x.lastUsedAt))}` : ""}</span></div>
           <button class="icon-btn" onClick=${() => confirm(`Delete the secret "${x.name}" from the Keychain?`) && api(`/secrets/${encodeURIComponent(x.name)}`, { method: "DELETE" }).then(reloadSecrets).catch(fail)} aria-label="Delete"><${I.trash} /></button></div>`)}</div>`
@@ -2837,7 +2845,7 @@ const STARTERS = [
   { title: "Teach me a task", sub: "Show it once; I'll repeat it", icon: "book", sheet: { type: "skills" } },
   { title: "New bot from a template", sub: "Researcher, Inbox, Deal hunter…", icon: "plus", sheet: { type: "newbot" } },
   { title: "Start a group chat", sub: "Several bots on one job", icon: "users", sheet: { type: "newgroup" }, needsBots: 2 },
-  { title: "Check Mac access", sub: "Calendar, Mail, screen and more", icon: "shield", sheet: { type: "settings", focus: "this-mac" } },
+  { get title() { return `Check ${M()} access`; }, get sub() { return WIN() ? "Screen, mouse and keyboard" : "Calendar, Mail, screen and more"; }, icon: "shield", sheet: { type: "settings", focus: "this-mac" } },
   { title: "Research a topic", sub: "A short PDF report", icon: "files", text: "Research this and send me a short PDF report: " },
   { title: "Find the best price", sub: "Compare shops for you", icon: "pulse", text: "Find the best price on " },
 ];
@@ -3019,12 +3027,12 @@ function Palette({ st, bot, onClose, onSelect, onSheet, setControl }) {
     { group: "Actions", label: `New chat with ${bot.name}`, sub: "Memory is kept", icon: I.new, act: run(() => api(bot.group ? `/groups/${bot.id}/fresh` : `/bots/${bot.id}/fresh`, { method: "POST" }).then(() => loadThread(bot.id)).then(() => toast("New chat")).catch(fail)) },
     { group: "Actions", label: "New bot", sub: "From a template or your own", icon: I.plus, act: run(() => onSheet({ type: "newbot" })) },
     ...(st.bots.length >= 2 ? [{ group: "Actions", label: "New group chat", sub: "Several bots on one job", icon: I.users, act: run(() => onSheet({ type: "newgroup" })) }] : []),
-    { group: "Actions", label: "Remote control", sub: "See and use the Mac's screen", icon: I.computer, act: run(() => setControl(true)) },
+    { group: "Actions", label: "Remote control", sub: `See and use the ${M()}'s screen`, icon: I.computer, act: run(() => setControl(true)) },
     { group: "Actions", label: "Check in now", sub: "Look around for anything slipping", icon: I.pulse, act: run(() => api("/proactive/run", { method: "POST" }).then((r) => toast(r.started ? "Checking in now" : "A check-in is already running")).catch(fail)) },
-    { group: "Actions", label: "Teach a task", sub: "Record it once on the Mac", icon: I.book, act: run(() => onSheet({ type: "skills" })) },
+    { group: "Actions", label: "Teach a task", sub: `Record it once on the ${M()}`, icon: I.book, act: run(() => onSheet({ type: "skills" })) },
     { group: "Actions", label: "Routines", sub: "Scheduled and event routines", icon: I.clock, act: run(() => onSheet({ type: "routines" })) },
     { group: "Actions", label: "Activity", sub: "Every task and approval", icon: I.pulse, act: run(() => onSheet({ type: "activity" })) },
-    { group: "Actions", label: "Settings", sub: "Rules, secrets, this Mac, phone", icon: I.gear, act: run(() => onSheet({ type: "settings" })) },
+    { group: "Actions", label: "Settings", sub: `Rules, secrets, this ${M()}, phone`, icon: I.gear, act: run(() => onSheet({ type: "settings" })) },
     { group: "Actions", label: "Use Blip anywhere", sub: "Your phone, from any network", icon: I.computer, act: run(() => onSheet({ type: "anywhere" })) },
     ...(skills || []).map((s) => ({ group: "Skills", label: s.name, sub: `Run with ${bot.name} · ${s.description}`, icon: I.play, act: run(() => api(`/skills/${s.name}/run`, { method: "POST", body: { botId: bot.id } }).then(() => toast(`Running ${s.name}`)).catch(fail)) })),
     ...(routines || []).map((r) => ({ group: "Routines", label: r.name, sub: `${r.bot} · ${r.when || r.scheduleText || r.schedule}`, icon: I.repeat, act: run(() => onSheet({ type: "routines" })) })),
@@ -3185,20 +3193,20 @@ function AnywhereSheet({ st, onClose }) {
     <div class="step-body"><b>${title}</b>${body}</div>
   </div>`;
   return html`<${Sheet} title="Use Blip anywhere" onClose=${onClose}>
-    <p class="hint" style="margin-top:0">Reach Blip from your phone on any network, even from another country. The phone needs nothing installed; Blip stays on this Mac, behind your sign-in.</p>
+    <p class="hint" style="margin-top:0">Reach Blip from your phone on any network, even from another country. The phone needs nothing installed; Blip stays on this ${M()}, behind your sign-in.</p>
     <div class="steps-list">
       ${step(1, on, "Turn on your link", html`
         ${on
           ? html`<div class="reach-on"><span class="s-dot live" /><span class="grow mono">${r.url}</span><button class="btn small" onClick=${() => copyText(r.url, "Link copied")}>Copy</button></div>
-            <p class="hint">${r.permanent ? "Permanent link (Tailscale)." : "Quick link (Cloudflare). It changes when this Mac restarts; Blip emails you the new one each time."}</p>`
+            <p class="hint">${r.permanent ? "Permanent link (Tailscale)." : "Quick link (Cloudflare). It changes when this ${M()} restarts; Blip emails you the new one each time."}</p>`
           : r.status === "starting" ? html`<div class="reach-on"><${Blip} size=${26} state="working" tight /><span class="grow">Opening a secure link…</span></div>`
           : r.status === "needs-you" ? html`<div class="reach-on warn"><span class="s-dot wait" /><span class="grow">${r.error}</span>${r.enableUrl ? html`<a class="btn small primary" href=${r.enableUrl} target="_blank" rel="noopener">Allow</a>` : null}</div>`
           : html`${r.error ? html`<p class="hint bad">${r.error}</p>` : null}`}
         <div class="choice-row">
           <button class=${`choice ${r.mode === "cloudflare" ? "on" : ""}`} disabled=${!!busy || !r.tools.cloudflare} onClick=${() => turnOn("cloudflare")}>
-            <b>Quick link</b><span>${r.tools.cloudflare ? "No account needed. Recommended to start." : "Run ./blip.sh setup on the Mac first."}</span></button>
+            <b>Quick link</b><span>${r.tools.cloudflare ? "No account needed. Recommended to start." : (WIN() ? "Reinstall Blip: cloudflared is missing." : "Run ./blip.sh setup on the Mac first.")}</span></button>
           <button class=${`choice ${r.mode === "tailscale" ? "on" : ""}`} disabled=${!!busy} onClick=${() => (r.tools.tailscale ? turnOn("tailscale") : window.open("https://tailscale.com/download/mac", "_blank"))}>
-            <b>Permanent link</b><span>${r.tools.tailscale ? "With Tailscale on this Mac. Never changes." : "Install Tailscale on this Mac (free), sign in, come back."}</span></button>
+            <b>Permanent link</b><span>${r.tools.tailscale ? `With Tailscale on this ${M()}. Never changes.` : `Install Tailscale on this ${M()} (free), sign in, come back.`}</span></button>
         </div>
         ${r.mode !== "off" ? html`<button class="link-btn" onClick=${() => turnOn("off")}>Turn off</button>` : null}`)}
       ${step(2, !!r.owner, "Your email", html`
@@ -3225,6 +3233,10 @@ function AnywhereSheet({ st, onClose }) {
  * the screen and mouse switches open in System Settings), 3) sign in to your sites in Blip's browser, 4) your
  * phone (a QR code) and how much bots may do on their own. Shown until setupDone; Skip is always there.
  */
+const PC_ACCESS_ROWS = [
+  { name: "Screen capture", label: "Screen", why: "See the screen, show it on your phone" },
+  { name: "Mouse and keyboard control", label: "Mouse and keyboard", why: "Click and type for you" },
+];
 const ACCESS_ROWS = [
   { name: "Calendar", label: "Calendar", why: "Read your day, add events" },
   { name: "Reminders", label: "Reminders", why: "Read and add reminders" },
@@ -3354,7 +3366,7 @@ function SetupFlow({ st }) {
     body = html`<div class="setup-hero"><${Blip} size=${96} state="idle" /></div>
       <h1>Let's get Blip ready</h1>
       <p class="setup-lede">Four quick steps, about five minutes. You only do this once.</p>
-      <ol class="setup-plan"><li>Connect Claude, Blip's brain</li><li>Let Blip use this Mac</li><li>Sign in to your sites</li><li>Talk to Blip from your phone: the Blip app or Telegram</li></ol>
+      <ol class="setup-plan"><li>Connect Claude, Blip's brain</li><li>Let Blip use this ${M()}</li><li>Sign in to your sites</li><li>Talk to Blip from your phone: the Blip app or Telegram</li></ol>
       <div class="setup-nav"><button class="btn ghost" onClick=${skip}>I'll do it later</button><button class="btn primary" onClick=${() => setStep(1)}>Start</button></div>`;
   } else if (step === 1) {
     const c = s?.claude;
@@ -3375,17 +3387,17 @@ function SetupFlow({ st }) {
         <p class="hint"><button class="link-btn" onClick=${() => setKeyMode(true)}>Use an API key instead</button></p>`}
       ${errLine}${nav(!!c?.connected)}`;
   } else if (step === 2) {
-    const rows = ACCESS_ROWS.map((r) => ({ ...r, c: access?.[r.name] }));
+    const rows = (WIN() ? PC_ACCESS_ROWS : ACCESS_ROWS).map((r) => ({ ...r, c: access?.[r.name] }));
     const needPanes = rows.filter((r) => r.pane && r.c && !r.c.ok);
     const allOk = access && rows.every((r) => r.c?.ok);
-    body = html`${dots}<h1>Let Blip use this Mac</h1>
-      <p class="setup-lede">Click the button, then click <b>Allow</b> on each popup. Blip only uses these when you ask.</p>
+    body = html`${dots}<h1>Let Blip use this ${M()}</h1>
+      <p class="setup-lede">${WIN() ? "Click the button. Blip checks it can see the screen and use the mouse and keyboard. Nothing pops up on Windows." : html`Click the button, then click <b>Allow</b> on each popup. Blip only uses these when you ask.`}</p>
       <div class="setup-rows">${rows.map((r) => html`<div class="setup-row">
         <span class=${`setup-mark ${r.c ? (r.c.ok ? "ok" : "no") : ""}`}>${r.c?.ok ? html`<${I.check} />` : null}</span>
         <div class="grow"><b>${r.label}</b><span>${r.why}</span></div>
         ${r.pane && r.c && !r.c.ok ? html`<button class="btn small" onClick=${() => openPane(r.pane)}>Open Settings</button>` : null}
       </div>`)}</div>
-      ${!access ? html`<button class="btn primary big" disabled=${busy === "access"} onClick=${checkAccess}>${busy === "access" ? "Waiting for your clicks…" : "Allow access"}</button>`
+      ${!access ? html`<button class="btn primary big" disabled=${busy === "access"} onClick=${checkAccess}>${busy === "access" ? (WIN() ? "Checking…" : "Waiting for your clicks…") : (WIN() ? "Check access" : "Allow access")}</button>`
       : needPanes.length ? html`<p class="hint">In the window that opens, turn on <b>${s?.bundled ? "Blip" : "node"}</b>, then come back here.</p>
           <button class="btn primary big" disabled=${busy === "restart"} onClick=${restartAndCheck}>${busy === "restart" ? "Restarting Blip…" : "I turned them on"}</button>`
       : !allOk ? html`<button class="btn big" disabled=${busy === "access"} onClick=${checkAccess}>${busy === "access" ? "Checking…" : "Check again"}</button>` : null}
@@ -3394,7 +3406,7 @@ function SetupFlow({ st }) {
     body = html`${dots}<h1>Sign in to your sites</h1>
       <p class="setup-lede">Blip has its own browser. Sign in once to what it will use: Gmail, Google Calendar, X, your work tools. Then close that window.</p>
       <button class="btn primary big" disabled=${!!busy} onClick=${openBrowser}>${busy === "browser-dl" ? "Getting Blip's browser ready…" : busy === "browser" ? "Opening…" : "Open Blip's browser"}</button>
-      <p class="hint">Your passwords stay in that browser on this Mac.</p>
+      <p class="hint">Your passwords stay in that browser on this ${M()}.</p>
       ${errLine}${nav(true)}`;
   } else {
     const on = reach?.status === "on";
@@ -3539,13 +3551,13 @@ function OfflineScreen() {
   useNow(true, 30_000);
   return html`<div class="offline-screen">
     <${Blip} size=${72} state="sleep" />
-    <h1>Your Mac isn't reachable</h1>
+    <h1>Your ${M()} isn't reachable</h1>
     <p>Since ${sinceText(offlineSince)}. Blip keeps trying and picks up the moment it's back.</p>
     <ul class="hint">
-      <li>Is the Mac on, awake and on the charger?</li>
+      <li>Is the ${M()} on, awake and ${WIN() ? "plugged in" : "on the charger"}?</li>
       <li>Is it connected to the internet, with Tailscale on?</li>
       <li>After a restart, Blip starts by itself once you're logged in.</li>
-      <li>Using the quick anywhere link? It changes when the Mac restarts. Check your email for Blip's new link.</li>
+      <li>Using the quick anywhere link? It changes when the ${M()} restarts. Check your email for Blip's new link.</li>
     </ul>
   </div>`;
 }
@@ -3553,7 +3565,7 @@ function OfflineScreen() {
 function OfflineBanner() {
   useNow(!!offlineSince, 2000);
   if (!offlineSince || Date.now() - offlineSince < 8000) return null; // ignore blips while it restarts
-  return html`<div class="offline-banner" role="status">Mac offline since ${sinceText(offlineSince)} · retrying</div>`;
+  return html`<div class="offline-banner" role="status">${M()} offline since ${sinceText(offlineSince)} · retrying</div>`;
 }
 
 function App() {

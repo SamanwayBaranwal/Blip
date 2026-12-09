@@ -1,3 +1,4 @@
+import "./winhide.js"; // first: on Windows, programs Blip starts never flash a console window
 import fs from "node:fs";
 import path from "node:path";
 import { ensureDefaultBot } from "./bots.js";
@@ -7,6 +8,7 @@ import { startRoutines } from "./routines.js";
 import { loadSecrets } from "./secrets.js";
 import { startMemoryIndex } from "./memory.js";
 import { buildHelper } from "./native.js";
+import { IS_WIN } from "./platform.js";
 import { ensureBrowser } from "./browser.js";
 import { save, state } from "./store.js";
 import { startTelegram } from "./telegram-app.js";
@@ -20,8 +22,8 @@ if (!fs.existsSync(sharedNotes)) fs.writeFileSync(sharedNotes, "# Shared notes a
 
 startRoutines();
 startMemoryIndex();
-void buildHelper("macdata", "blip-macdata"); // Calendar, Reminders and Contacts (built once, in the background)
-void ensureBrowser(); // no Chrome on this Mac: download Blip's own browser once, in the background
+if (!IS_WIN) void buildHelper("macdata", "blip-macdata"); // Calendar, Reminders and Contacts (built once, in the background)
+void ensureBrowser(); // no Chrome (or Edge) here: download Blip's own browser once, in the background
 void loadSecrets().catch((error) => console.error("Couldn't load secrets from the Keychain:", error));
 startWeb();
 await startTelegram().catch((error) => console.error("Telegram failed to start (the app still works):", error));

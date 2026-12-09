@@ -15,6 +15,7 @@ import { describeSchedule } from "./routines.js";
 import { recordCost, spentToday, state, type BotProfile } from "./store.js";
 import { createBlipServer } from "./tools.js";
 import { playwrightBrowserArgs } from "./browser.js";
+import { IS_WIN, MACHINE } from "./platform.js";
 
 type Content = SDKUserMessage["message"]["content"];
 export type Todo = { content: string; status: string; activeForm?: string };
@@ -139,6 +140,8 @@ class Session {
       Object.entries(process.env).filter(([key]) => key !== "TELEGRAM_BOT_TOKEN" && !/^CLAUDE|^ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL)$/.test(key)),
     );
     if (config.anthropicKey) env.ANTHROPIC_API_KEY = config.anthropicKey;
+    // Windows: the engine's terminal is PowerShell (no Git Bash needed); permissions.ts guards it like Bash.
+    if (IS_WIN) env.CLAUDE_CODE_USE_POWERSHELL_TOOL = "1";
     const secretGate = makeSecretGate(this.ctx);
     // Work replay: the browser records this session; when it ends, the clip is linked from the tasks that browsed.
     const replay = replaySetup(`${bot.id}-${Date.now()}`);
@@ -580,13 +583,13 @@ function stepLabel(name: string, input: Record<string, unknown>, viaTeammate: bo
   const by = viaTeammate ? "Teammate · " : "";
   const s = (v: unknown, n = 80) => String(v ?? "").slice(0, n);
   if (name === "Agent" || name === "Task") return `Handing to ${s(input.subagent_type || "a helper")}: ${s(input.description, 60)}`;
-  if (name === "Bash") return `${by}Running ${s(input.description || input.command)}`;
+  if (name === "Bash" || name === "PowerShell") return `${by}Running ${s(input.description || input.command)}`;
   if (name === "WebSearch") return `${by}Searching “${s(input.query)}”`;
   if (name === "WebFetch") return `${by}Reading ${s(input.url)}`;
   if (name === "TodoWrite") return `${by}Updating plan`;
   if (name === "ToolSearch") return `${by}Getting ready`; // the engine loading its tools: nothing the user needs to see
   if (name.startsWith("mcp__browser__")) return `${by}Browser · ${name.replace("mcp__browser__browser_", "").replace(/_/g, " ")}${input.url ? ` ${s(input.url, 60)}` : input.element ? ` “${s(input.element, 50)}”` : ""}`;
-  if (name.startsWith("mcp__blip__mac_")) return `${by}Mac · ${name.replace("mcp__blip__mac_", "").replace(/_/g, " ")}${input.app ? ` ${s(input.app)}` : input.why ? ` ${s(input.why, 50)}` : ""}`;
+  if (name.startsWith("mcp__blip__mac_")) return `${by}${MACHINE} · ${name.replace("mcp__blip__mac_", "").replace(/_/g, " ")}${input.app ? ` ${s(input.app)}` : input.why ? ` ${s(input.why, 50)}` : ""}`;
   if (["Read", "Write", "Edit"].includes(name)) return `${by}${name === "Read" ? "Reading" : name === "Write" ? "Writing" : "Editing"} ${s(input.file_path).split("/").pop()}`;
   if (name === "Glob" || name === "Grep") return `${by}Looking through files`;
   if (name.startsWith("mcp__blip__")) return `${by}${name.replace("mcp__blip__", "").replace(/_/g, " ")}`;

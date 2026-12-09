@@ -20,6 +20,8 @@ import * as macdata from "./macdata.js";
 import * as mac from "./mac.js";
 import { voiceMissing } from "./voice.js";
 import { save, state } from "./store.js";
+import { IS_WIN, MACHINE, powershell, winDirs } from "./platform.js";
+import { inputHelperBuilt, prepareInputHelper } from "./inputhelper.js";
 
 // Keeping one Mac healthy for weeks: a health report, Recover and Reset buttons, nightly backups, a nightly
 // self-test that says in one line whether everything still works, and an optional outside heartbeat.
@@ -40,6 +42,15 @@ const diskFreeGB = () => {
 
 /** Chrome (and its browser tools) started with Blip's own profile; nothing else is ever touched. */
 async function browserProcesses(kill = false) {
+  if (IS_WIN) {
+    // Programs whose command line names Blip's browser profile (passed in the environment, so it can't inject)
+    const out = await powershell(
+      "$ids = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:BLIP_PROFILE) } | ForEach-Object { $_.ProcessId }); " +
+        "if ($env:BLIP_KILL -eq '1') { $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } }; $ids.Count",
+      { env: { BLIP_PROFILE: config.browserProfile, BLIP_KILL: kill ? "1" : "0" } },
+    ).catch(() => "0");
+    return Number(out.trim()) || 0;
+  }
   const { stdout } = await run("/usr/bin/pgrep", ["-f", config.browserProfile]).catch(() => ({ stdout: "" }));
   const pids = stdout.split("\n").filter(Boolean);
   if (kill && pids.length) await run("/usr/bin/pkill", ["-f", config.browserProfile]).catch(() => {});
@@ -106,7 +117,7 @@ export async function backupNow() {
   const file = path.join(BACKUP_DIR, `blip-${stamp}.tgz`);
   try {
     await run(
-      "/usr/bin/tar",
+      IS_WIN ? path.join(winDirs().systemRoot, "System32", "tar.exe") : "/usr/bin/tar", // Windows 10+ ships bsdtar
       [
         "-czf", file,
         "--exclude", "*/Cache", "--exclude", "*/Code Cache", "--exclude", "*/GPUCache", "--exclude", "*/CacheStorage",
@@ -160,7 +171,7 @@ async function modelReplies(): Promise<Check> {
     return { name: "Claude replies", ok: false, detail: "no answer" };
   } catch (error) {
     const msg = (error as Error).message;
-    return { name: "Claude replies", ok: false, detail: /login|auth/i.test(msg) ? "Claude isn't signed in on this Mac" : msg.slice(0, 120) };
+    return { name: "Claude replies", ok: false, detail: /login|auth/i.test(msg) ? `Claude isn't signed in on this ${MACHINE}` : msg.slice(0, 120) };
   } finally {
     clearTimeout(timer);
   }
@@ -173,7 +184,7 @@ export async function selfTest(opts: { post?: boolean } = {}) {
   const b = state.health.lastBackup;
   const backupAge = b ? (Date.now() - Date.parse(b.at)) / 3_600_000 : Infinity;
   checks.push({ name: "Last backup", ok: !!b?.ok && backupAge < 26, detail: b ? (b.ok ? `${Math.round(backupAge)} h ago` : b.error) : "none yet" });
-  checks.push({ name: "Keychain", ok: await keychainWorks(), detail: "secrets vault" });
+  checks.push({ name: IS_WIN ? "Secrets vault" : "Keychain", ok: await keychainWorks(), detail: IS_WIN ? "Windows data protection" : "secrets vault" });
   checks.push({ name: "Browser", ok: !!browserExecutable() || !!process.env.BLIP_DATA_ROOT, detail: chromePath() ? "Google Chrome" : browserExecutable() ? "Blip's own" : "not ready" });
   checks.push({ name: "Browser tools", ok: fs.existsSync(config.playwrightCli) });
   checks.push({ name: "Screen tools", ok: !!findBin("ffmpeg"), detail: "ffmpeg" });
@@ -214,7 +225,29 @@ async function attempt(name: string, fn: () => Promise<string>, fix: (msg: strin
 }
 const privacyFix = (pane: string) => `On the Blip Mac: System Settings → Privacy & Security → ${pane} → turn on node, then try again.`;
 
+/** Windows needs no permissions for the screen or the mouse: this checks that both really work. */
+async function checkPcAccess() {
+  const checks: AccessCheck[] = [];
+  checks.push(await attempt("Screen capture", async () => {
+    if (process.env.BLIP_SCREEN_TEST) return "skipped (test mode)";
+    const v = await mac.liveView();
+    return `captured the screen (${v.width}×${v.height})`;
+  }, () => "Reinstall Blip: its screen tool (ffmpeg.exe) is missing or blocked by antivirus."));
+  await prepareInputHelper();
+  const helper = inputHelperBuilt();
+  checks.push({
+    name: "Mouse and keyboard control",
+    ok: helper || !!process.env.BLIP_INPUT_DRYRUN,
+    detail: process.env.BLIP_INPUT_DRYRUN ? "skipped (test mode)" : helper ? "ready" : "input helper missing",
+    fix: helper ? undefined : "Reinstall Blip: blip-input.exe is missing or blocked by antivirus.",
+  });
+  state.macAccess = { calendar: false, reminders: false, contacts: false, mail: false, at: new Date().toISOString() }; // Mac apps only
+  save();
+  return { passed: checks.filter((c) => c.ok).length, total: checks.length, checks };
+}
+
 export async function checkMacAccess() {
+  if (IS_WIN) return checkPcAccess();
   const checks: AccessCheck[] = [];
   // Blip.app ships its helpers prebuilt; only a source install needs Apple's tools to build them
   if (!IN_APP_BUNDLE) {

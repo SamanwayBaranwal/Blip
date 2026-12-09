@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import https from "node:https";
 import fs from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
 import { config } from "./config.js";
@@ -10,6 +11,7 @@ import { stateChanged } from "./hub.js";
 import { push } from "./notify.js";
 import { save, state } from "./store.js";
 import { findBin } from "./bins.js";
+import { IS_WIN, powershell, winDirs } from "./platform.js";
 
 // Blip from anywhere: the phone reaches this Mac from any network (another country, mobile data), not only the
 // home Wi-Fi, with nothing to set up on the phone.
@@ -44,7 +46,10 @@ export const onLinkChange = (fn: (url: string, previous?: string) => void) => vo
 
 const which = (names: string[]) => names.find((p) => fs.existsSync(p));
 export const cloudflaredPath = () => findBin("cloudflared");
-export const tailscalePath = () => which(["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]);
+export const tailscalePath = () =>
+  which(IS_WIN
+    ? [path.join(winDirs().programFiles, "Tailscale", "tailscale.exe"), path.join(winDirs().programFilesX86, "Tailscale", "tailscale.exe")]
+    : ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]);
 
 function set(next: Partial<Reach>) {
   const before = reach.url;
@@ -178,7 +183,13 @@ export async function setReach(mode: ReachMode) {
 
 export async function startReach() {
   // A tunnel left over from a Blip that was force-quit would keep an old link open: end it first.
-  await run("/usr/bin/pkill", ["-f", `cloudflared tunnel --no-autoupdate --url http://localhost:${config.webPort}`]).catch(() => {});
+  const leftover = `tunnel --no-autoupdate --url http://localhost:${config.webPort}`;
+  if (IS_WIN) {
+    await powershell(
+      "Get-CimInstance Win32_Process -Filter \"Name = 'cloudflared.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:BLIP_TUNNEL) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+      { env: { BLIP_TUNNEL: leftover } },
+    ).catch(() => {});
+  } else await run("/usr/bin/pkill", ["-f", `cloudflared ${leftover}`]).catch(() => {});
   const mode = state.settings.anywhere ?? "off";
   if (mode !== "off") void setReach(mode);
 }

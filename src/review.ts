@@ -29,7 +29,7 @@ export type ReviewResult = z.infer<typeof Verdict>;
 const { $schema: _draft, ...VERDICT_SCHEMA } = z.toJSONSchema(Verdict) as Record<string, unknown>;
 export const verdictSchema = () => VERDICT_SCHEMA;
 
-const POLICY = `You are Auto Review, a security reviewer for a personal AI agent that controls its owner's Mac, browser and accounts.
+const POLICY = `You are Auto Review, a security reviewer for a personal AI agent that controls its owner's computer, browser and accounts.
 You see what the owner asked for and one action the agent wants to take next. Decide:
 - "allow": clearly part of what the owner asked, and low-risk or easily reversible (reading, browsing, searching, creating or editing files in the agent's workspace, harmless commands, ordinary clicks and navigation within the task).
 - "ask": the owner should confirm first. Use this for sending messages/emails/posts, purchases or payments, submitting forms that create commitments, accepting offers or agreeing to terms, sharing the owner's personal details (home address, phone, ID or account numbers, location, schedule) with anyone, changing account or security settings, deleting or overwriting data outside the workspace, installing software, accessing credentials, or anything not clearly what the owner asked.

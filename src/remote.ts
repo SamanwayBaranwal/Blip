@@ -1,10 +1,9 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import fs from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
-import path from "node:path";
 import { promisify } from "node:util";
 import { WebSocket, WebSocketServer } from "ws";
-import { buildHelper, helperPath } from "./native.js";
+import { inputHelperBuilt, inputHelperRunning, inputTrusted, prepareInputHelper, sendInput, stopInputHelper, typeLine } from "./inputhelper.js";
+import { IS_WIN, MACHINE, powershell } from "./platform.js";
 import { noteInput } from "./teach.js";
 import * as mac from "./mac.js";
 import * as screen from "./screen.js";
@@ -13,36 +12,16 @@ import { ffmpegHas } from "./bins.js";
 // Remote desktop in the style of Chrome Remote Desktop: one WebSocket per viewer carries
 //   • video out: the screen as hardware-encoded H.264 (VideoToolbox), one frame per message, decoded on the
 //     phone with WebCodecs. A few hundred KB/s instead of megabytes of JPEGs, and only what changed is sent.
-//   • input in: pointer, scroll, keys and text, handed to an always-running native helper (mac-app/input.swift)
+//   • input in: pointer, scroll, keys and text, handed to an always-running native helper (inputhelper.ts)
 //     instead of starting a program per click.
+// On Windows the screen comes from gdigrab and the H.264 from Media Foundation (Windows' own encoder).
 //   • clipboard both ways, and a ping so the app can show the real delay.
 
 const run = promisify(execFile);
 const dryRun = () => !!process.env.BLIP_INPUT_DRYRUN;
 const UTF8 = { ...process.env, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" };
 
-// ================================================================ input helper
-const HELPER_BIN = helperPath("blip-input");
-let helper: ChildProcess | undefined;
-let trusted: boolean | undefined; // macOS Accessibility permission, as the helper sees it
-
-function startHelper() {
-  if (helper && helper.exitCode === null) return helper;
-  if (!fs.existsSync(HELPER_BIN)) return undefined;
-  const proc = spawn(HELPER_BIN, [], { stdio: ["pipe", "pipe", "ignore"] });
-  proc.on("error", () => {});
-  proc.stdin.on("error", () => {});
-  proc.stdout.on("data", (d: Buffer) => {
-    const ready = /ready (\d)/.exec(d.toString());
-    if (ready) trusted = ready[1] === "1";
-  });
-  proc.on("exit", () => {
-    if (helper === proc) helper = undefined;
-  });
-  helper = proc;
-  return proc;
-}
-
+// ================================================================ input
 export type InputMsg =
   | { t: "pointer"; a: "move" | "down" | "drag" | "up" | "click" | "double" | "right"; x: number; y: number }
   | { t: "wheel"; dx: number; dy: number }
@@ -63,17 +42,14 @@ export function input(m: InputMsg) {
     const what = m.t === "pointer" ? `${m.a} ${n(m.x).toFixed(3)},${n(m.y).toFixed(3)}` : m.t === "wheel" ? `scroll ${Math.round(m.dx)},${Math.round(m.dy)}` : m.t === "type" ? `type ${JSON.stringify(m.text)}` : `key ${m.keys}`;
     return void console.log("[input]", what);
   }
-  const h = startHelper();
-  if (h?.stdin?.writable) {
-    const line =
-      m.t === "pointer"
-        ? { move: `m ${n(m.x)} ${n(m.y)}`, drag: `m ${n(m.x)} ${n(m.y)}`, down: `d l ${n(m.x)} ${n(m.y)}`, up: `u l ${n(m.x)} ${n(m.y)}`, click: `c l 1 ${n(m.x)} ${n(m.y)}`, double: `c l 2 ${n(m.x)} ${n(m.y)}`, right: `c r 1 ${n(m.x)} ${n(m.y)}` }[m.a]
-        : m.t === "wheel" ? `w ${Math.round(Number(m.dx) || 0)} ${Math.round(Number(m.dy) || 0)}`
-        : m.t === "type" ? `t ${Buffer.from(String(m.text).slice(0, 5000)).toString("base64")}`
-        : `k ${String(m.keys).replace(/\s+/g, "").slice(0, 60)}`;
-    if (line) h.stdin?.write(`${line}\n`);
-    return;
-  }
+  const line =
+    m.t === "pointer"
+      ? { move: `m ${n(m.x)} ${n(m.y)}`, drag: `m ${n(m.x)} ${n(m.y)}`, down: `d l ${n(m.x)} ${n(m.y)}`, up: `u l ${n(m.x)} ${n(m.y)}`, click: `c l 1 ${n(m.x)} ${n(m.y)}`, double: `c l 2 ${n(m.x)} ${n(m.y)}`, right: `c r 1 ${n(m.x)} ${n(m.y)}` }[m.a]
+      : m.t === "wheel" ? `w ${Math.round(Number(m.dx) || 0)} ${Math.round(Number(m.dy) || 0)}`
+      : m.t === "type" ? typeLine(String(m.text).slice(0, 5000))
+      : `k ${String(m.keys).replace(/\s+/g, "").slice(0, 60)}`;
+  if (line && sendInput(line)) return;
+  if (IS_WIN) return void console.error("Remote input failed: blip-input.exe is missing. Reinstall Blip.");
   // No helper (no command line tools): the slower, one-program-per-event way.
   fallbackChain = fallbackChain
     .then(() => {
@@ -85,27 +61,37 @@ export function input(m: InputMsg) {
     .catch((error) => console.error("Remote input failed:", (error as Error).message));
 }
 
-export const inputBlocked = () => trusted === false && !dryRun();
+export const inputBlocked = () => inputTrusted() === false && !dryRun();
 
 /** For the health check and Recover. */
 export const remoteStats = () => ({
-  inputHelper: !!helper && helper.exitCode === null,
-  inputHelperBuilt: fs.existsSync(HELPER_BIN),
-  accessibility: trusted ?? null,
+  inputHelper: inputHelperRunning(),
+  inputHelperBuilt: inputHelperBuilt(),
+  accessibility: inputTrusted() ?? null,
   videoStreams: encoders.size,
 });
 export function restartRemote() {
-  helper?.kill();
-  helper = undefined;
+  stopInputHelper();
   for (const enc of encoders.values()) enc.proc?.kill("SIGTERM");
   encoders.clear();
 }
 
 // ================================================================ clipboard
+// Windows: PowerShell's clipboard commands, with the text as base64 both ways (console encodings mangle the rest).
 export async function getClipboard() {
+  if (IS_WIN) {
+    const b64 = await powershell("$t = Get-Clipboard -Raw; if ($t) { [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t))) }");
+    return Buffer.from(b64.trim(), "base64").toString("utf8").slice(0, 100_000);
+  }
   return (await run("/usr/bin/pbpaste", [], { env: UTF8 })).stdout.slice(0, 100_000);
 }
 export async function setClipboard(text: string) {
+  if (IS_WIN) {
+    await powershell("Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())))", {
+      input: Buffer.from(text.slice(0, 100_000)).toString("base64"),
+    });
+    return;
+  }
   await run("/bin/sh", ["-c", 'printf %s "$1" | pbcopy', "sh", text.slice(0, 100_000)], { env: UTF8 });
 }
 
@@ -126,14 +112,15 @@ type Encoder = {
 const encoders = new Map<string, Encoder>();
 let seq = 0;
 
-function encoderArgs(device: string, w: number, fps: number, kbps: number, hardware: boolean) {
-  const source = process.env.BLIP_SCREEN_TEST
-    ? ["-re", "-f", "lavfi", "-i", `testsrc2=size=1440x900:rate=${fps}`]
-    : ["-f", "avfoundation", "-capture_cursor", "1", "-framerate", fps > 30 ? "60" : "30", "-i", `${device}:none`];
+function encoderArgs(source: string[], w: number, fps: number, kbps: number, hardware: boolean) {
   const rate = ["-b:v", `${kbps}k`, "-maxrate", `${Math.round(kbps * 1.5)}k`, "-bufsize", `${kbps}k`, "-bf", "0", "-g", String(fps)];
-  const codec = hardware
-    ? ["-c:v", "h264_videotoolbox", "-realtime", "1", "-allow_sw", "1", "-profile:v", "main", ...rate]
-    : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-profile:v", "main", ...rate];
+  // Windows: Media Foundation's H.264, tuned for screen sharing; the GPU's encoder first, Windows' own after.
+  const mf = ["-c:v", "h264_mf", "-hw_encoding", hardware ? "1" : "0", "-scenario", "display_remoting", "-rate_control", "cbr", ...rate];
+  const codec = IS_WIN
+    ? mf
+    : hardware
+      ? ["-c:v", "h264_videotoolbox", "-realtime", "1", "-allow_sw", "1", "-profile:v", "main", ...rate]
+      : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-profile:v", "main", ...rate];
   return [
     "-hide_banner", "-loglevel", "error", ...source,
     "-vf", `fps=${fps},scale=${w}:-2:flags=fast_bilinear,format=nv12`, ...codec,
@@ -147,9 +134,9 @@ function send(v: VideoViewer, data: Buffer | string) {
 }
 
 /** Splits ffmpeg's fragmented MP4 into the decoder setup (avcC) and one message per frame. */
-function startEncoder(enc: Encoder, device: string, w: number, fps: number, kbps: number, hardware = true) {
+function startEncoder(enc: Encoder, source: string[], w: number, fps: number, kbps: number, hardware = true) {
   console.log(`Remote view: ${w}px, ${fps} fps, ${kbps} kbps (${hardware ? "hardware" : "software"} H.264)`);
-  const proc = spawn(screen.ffmpegPath()!, encoderArgs(device, w, fps, kbps, hardware));
+  const proc = spawn(screen.ffmpegPath()!, encoderArgs(source, w, fps, kbps, hardware), { windowsHide: true });
   enc.proc = proc;
   let buf: Buffer = Buffer.alloc(0);
   let gotFrame = false;
@@ -213,10 +200,11 @@ function startEncoder(enc: Encoder, device: string, w: number, fps: number, kbps
   proc.on("exit", () => {
     if (enc.proc !== proc) return;
     enc.proc = undefined;
-    // The hardware encoder can be unavailable (some Macs, some sessions): fall back to software once.
-    if (hardware && !gotFrame && enc.viewers.size && ffmpegHas(screen.ffmpegPath()!, "libx264")) {
+    // The hardware encoder can be unavailable (some Macs, PCs without a GPU encoder, virtual machines):
+    // fall back to software once.
+    if (hardware && !gotFrame && enc.viewers.size && (IS_WIN || ffmpegHas(screen.ffmpegPath()!, "libx264"))) {
       console.error("Hardware video encoder failed, using software:", enc.error);
-      return startEncoder(enc, device, w, fps, kbps, false);
+      return startEncoder(enc, source, w, fps, kbps, false);
     }
     const msg = JSON.stringify({ t: "error", msg: screenError(enc.error) });
     for (const viewer of enc.viewers) send(viewer, msg);
@@ -225,15 +213,15 @@ function startEncoder(enc: Encoder, device: string, w: number, fps: number, kbps
 }
 
 const screenError = (raw?: string) =>
-  /not permitted|permission|denied|-12782|1007/i.test(raw ?? "")
+  IS_WIN
+    ? raw || "The screen stream stopped."
+    : /not permitted|permission|denied|-12782|1007/i.test(raw ?? "")
     ? "macOS blocked screen capture. On the Blip Mac: System Settings → Privacy & Security → Screen & System Audio Recording → turn on node, then ./blip.sh restart"
     : raw || "The screen stream stopped.";
 
-let deviceIndex: Promise<string> | undefined;
-
 /** Subscribes a viewer to the video at this quality (one shared encoder per quality). Returns an unsubscribe. */
 async function watchVideo(viewer: VideoViewer, q: { w: number; fps: number; kbps: number }) {
-  if (!screen.ffmpegPath()) throw new Error("Live view needs ffmpeg on the Mac running Blip: brew install ffmpeg");
+  if (!screen.ffmpegPath()) throw new Error(IS_WIN ? "Live view needs ffmpeg.exe, which comes with Blip. Reinstall Blip." : "Live view needs ffmpeg on the Mac running Blip: brew install ffmpeg");
   const w = Math.max(640, Math.min(2560, Math.round((Number(q.w) || 1280) / 2) * 2));
   const fps = Math.max(5, Math.min(60, Math.round(Number(q.fps) || 30)));
   const kbps = Math.max(300, Math.min(12_000, Math.round(Number(q.kbps) || 2500)));
@@ -242,15 +230,11 @@ async function watchVideo(viewer: VideoViewer, q: { w: number; fps: number; kbps
   if (!enc) {
     enc = { key, viewers: new Set() };
     encoders.set(key, enc);
-    deviceIndex ??= screen.captureDevice().catch((error) => {
-      deviceIndex = undefined;
-      throw error;
-    });
-    const device = process.env.BLIP_SCREEN_TEST ? "" : await deviceIndex.catch((error) => {
+    const source = await screen.captureArgs(fps > 30 ? 60 : 30).catch((error) => {
       encoders.delete(key);
       throw error;
     });
-    startEncoder(enc, device, w, fps, kbps);
+    startEncoder(enc, source, w, fps, kbps);
   }
   clearTimeout(enc.stopTimer);
   enc.viewers.add(viewer);
@@ -272,7 +256,7 @@ async function watchVideo(viewer: VideoViewer, q: { w: number; fps: number; kbps
 
 // ================================================================ the WebSocket
 export function attachRemote(server: Server, signedIn: (req: IncomingMessage) => boolean) {
-  void buildHelper("input", "blip-input").then(() => startHelper());
+  void prepareInputHelper();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   server.on("upgrade", (req, socket, head) => {
     if (!req.url?.startsWith("/api/remote")) return socket.destroy();
@@ -326,7 +310,7 @@ function connection(ws: WebSocket) {
       case "key":
         if (inputBlocked() && !warnedBlocked) {
           warnedBlocked = true;
-          reply({ t: "error", msg: "macOS blocked control. On the Blip Mac: System Settings → Privacy & Security → Accessibility → turn on node, then ./blip.sh restart" });
+          reply({ t: "error", msg: `macOS blocked control. On the Blip ${MACHINE}: System Settings → Privacy & Security → Accessibility → turn on Blip, then restart Blip.` });
         }
         input(m as InputMsg);
         break;

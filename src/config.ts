@@ -2,16 +2,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
+import { IS_WIN, winDirs } from "./platform.js";
 
 export const ROOT = path.resolve(import.meta.dirname, "..");
-/** True when Blip runs from the self-contained Blip.app (its code is read-only inside the app). */
-export const IN_APP_BUNDLE = /\.app\/Contents\/Resources\//.test(ROOT + path.sep);
+/** True when Blip runs from the self-contained Blip.app, or from the Windows installer's folder (which marks
+ *  itself with a .blip-bundle file). Its code isn't edited there. */
+export const IN_APP_BUNDLE = /\.app\/Contents\/Resources\//.test(ROOT + path.sep) || fs.existsSync(path.join(ROOT, ".blip-bundle"));
 // Settings, data, the workspace and logs live here. A source install keeps them in its own folder; Blip.app keeps
 // them where Mac apps keep their data; tests point it at a temporary folder (BLIP_DATA_ROOT) so they never touch
 // real chats, memory or the browser profile.
 export const DATA_ROOT = process.env.BLIP_DATA_ROOT
   ? path.resolve(process.env.BLIP_DATA_ROOT)
-  : IN_APP_BUNDLE ? path.join(os.homedir(), "Library", "Application Support", "Blip") : ROOT;
+  : IN_APP_BUNDLE ? (IS_WIN ? path.join(winDirs().localAppData, "Blip") : path.join(os.homedir(), "Library", "Application Support", "Blip")) : ROOT;
 const ENV_FILE = path.join(DATA_ROOT, ".env");
 
 if (!fs.existsSync(ENV_FILE)) {
@@ -23,7 +25,6 @@ if (!fs.existsSync(ENV_FILE)) {
 }
 process.loadEnvFile(ENV_FILE);
 
-/** Saves the Anthropic API key into .env and starts using it right away. */
 /** Saves one setting in .env (replacing its line, or adding it), and in this process's environment. */
 export function setEnv(name: string, value: string) {
   const text = fs.readFileSync(ENV_FILE, "utf8");
@@ -34,6 +35,7 @@ export function setEnv(name: string, value: string) {
   process.env[name] = value;
 }
 
+/** Saves the Anthropic API key into .env and starts using it right away. */
 export function setAnthropicKey(key: string) {
   setEnv("ANTHROPIC_API_KEY", key);
   config.anthropicKey = key;
@@ -86,6 +88,8 @@ export const WRITE_PROTECTED_PATHS = [
   path.join(ROOT, "blip.sh"),
   path.join(ROOT, "package.json"),
   path.join(os.homedir(), "Library", "LaunchAgents"),
+  // Windows: the Startup folder starts programs at sign-in, and an installed Blip's own folder holds its code.
+  ...(IS_WIN ? [path.join(winDirs().appData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup"), ...(IN_APP_BUNDLE ? [path.dirname(ROOT)] : [])] : []),
 ];
 
 // Paths the agent may never read or write without asking, even inside allowed areas.
@@ -103,6 +107,14 @@ export const SENSITIVE_PATHS = [
   path.join(os.homedir(), "Library", "Keychains"),
   path.join(os.homedir(), "Library", "Cookies"),
   path.join(os.homedir(), "Library", "Application Support", "Google", "Chrome"),
+  // Windows: saved credentials, the keys that unlock them, and the browsers' own profiles (cookies, passwords).
+  ...(IS_WIN ? [
+    path.join(winDirs().appData, "Microsoft", "Credentials"),
+    path.join(winDirs().localAppData, "Microsoft", "Credentials"),
+    path.join(winDirs().appData, "Microsoft", "Protect"),
+    path.join(winDirs().localAppData, "Google", "Chrome", "User Data"),
+    path.join(winDirs().localAppData, "Microsoft", "Edge", "User Data"),
+  ] : []),
 ];
 
 for (const dir of [config.workspace, config.inbox, config.memoryDir, config.skillsDir, config.dataDir]) {

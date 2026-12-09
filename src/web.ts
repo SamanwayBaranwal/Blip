@@ -11,6 +11,7 @@ import {
 } from "./bots.js";
 import { answerCard, pendingCards } from "./cards.js";
 import { config, IN_APP_BUNDLE, setAnthropicKey } from "./config.js";
+import { IS_WIN } from "./platform.js";
 import {
   createBotFromTemplate, customTemplates, deleteTemplate, duplicateBot, freshChat, runSkillPrompt, saveAsTemplate, todaySummary, giveFeedback, handleUserMessage, runProactive, runtime, stopBot, setupRoutineTemplate, stopCurrent, testRoutine, type Attachment,
 } from "./core.js";
@@ -94,8 +95,7 @@ async function phoneUrls(): Promise<{ lan: string[]; tailscale?: string }> {
     .filter((i): i is os.NetworkInterfaceInfo => !!i && i.family === "IPv4" && !i.internal && !i.address.startsWith("100."))
     .map((i) => `http://${i.address}:${config.webPort}`);
   let tailscale: string | undefined;
-  for (const bin of ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]) {
-    if (!fs.existsSync(bin)) continue;
+  for (const bin of [tailscalePath()].filter((b): b is string => !!b)) {
     try {
       const { stdout: out } = await execFileAsync(bin, ["serve", "status"], { encoding: "utf8", timeout: 3000 });
       tailscale = /https:\/\/[^\s/]+/.exec(out)?.[0];
@@ -146,6 +146,7 @@ function appState() {
     teach: teachStatus(),
     anywhere: { status: reachStatus().status, url: reachStatus().url ?? null, permanent: reachStatus().permanent },
     setupDone: !!state.setupDone,
+    platform: IS_WIN ? "windows" : "mac",
     voiceIn: !voiceMissing(), // speech-to-text is installed (Blip.app doesn't ship it yet): the mic and talk mode hide without it
     lock: lockView(),
     lastCheckIn: state.lastProactiveAt ?? null,
@@ -368,7 +369,7 @@ export function startWeb() {
   // ---- first-run setup screens: Claude sign-in without Terminal, settings panes, the bots' browser
   const telegramName = () => { try { return telegramBot?.botInfo.username; } catch { return undefined; } }; // known once the bot has started
   api.get("/setup/status", async (_req, res) => {
-    res.json({ claude: await claudeStatus(), browser: browserStatus(), macAccess: state.macAccess ?? null, fullAccess: !!state.settings.fullAccess, setupDone: !!state.setupDone, bundled: IN_APP_BUNDLE, telegram: { connected: telegramConnected(), username: telegramName() ?? null } });
+    res.json({ claude: await claudeStatus(), browser: browserStatus(), macAccess: state.macAccess ?? null, fullAccess: !!state.settings.fullAccess, setupDone: !!state.setupDone, bundled: IN_APP_BUNDLE, platform: IS_WIN ? "windows" : "mac", telegram: { connected: telegramConnected(), username: telegramName() ?? null } });
   });
   api.post("/setup/claude/start", async (_req, res) => {
     try { res.json(await startClaudeLogin()); } catch (error) { res.status(500).json({ error: (error as Error).message }); }
