@@ -122,9 +122,21 @@ fi
 
 say "Disk image…"
 DMG="$OUT/Blip-$ARCH.dmg"  # a fixed name, so the site can always link to the latest release
-STAGE="$OUT/dmg"; mkdir -p "$STAGE"; ditto "$APP" "$STAGE/Blip.app"; ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "Blip" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG"
-rm -rf "$STAGE"
+# The window people see: a background with an arrow, Blip on the left, Applications on the right. dmgbuild writes
+# Finder's layout file directly (no Finder scripting, so no windows or permission prompts while building).
+VENV="$CACHE/venv"
+[[ -x "$VENV/bin/dmgbuild" ]] || { python3 -m venv "$VENV" && "$VENV/bin/pip" install -q dmgbuild; } || true
+if [[ -x "$VENV/bin/dmgbuild" ]]; then
+  tiffutil -cathidpicheck mac-app/dmg/background.png mac-app/dmg/background@2x.png -out "$OUT/background.tiff" 2>/dev/null
+  rm -f "$DMG"
+  "$VENV/bin/dmgbuild" -s mac-app/dmg/settings.py -D app="$APP" -D background="$OUT/background.tiff" "Blip" "$DMG" >/dev/null
+  rm -f "$OUT/background.tiff"
+else
+  say "No dmgbuild: making a plain disk image (no background)."
+  STAGE="$OUT/dmg"; mkdir -p "$STAGE"; ditto "$APP" "$STAGE/Blip.app"; ln -s /Applications "$STAGE/Applications"
+  hdiutil create -quiet -volname "Blip" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG"
+  rm -rf "$STAGE"
+fi
 if [[ -n "${BLIP_SIGN:-}" ]]; then
   codesign --force --timestamp --sign "$BLIP_SIGN" "$DMG"
   if [[ -n "${BLIP_NOTARY_PROFILE:-}" ]]; then

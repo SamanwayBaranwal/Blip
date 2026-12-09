@@ -30,7 +30,11 @@ Download, drag, done. About 10 minutes, **once**. Nothing else to install: no Te
    - **Connect Claude.** Click *Sign in with Claude*, sign in, copy the code the page shows and paste it back. Or paste an Anthropic API key.
    - **Let Blip use this Mac.** Click *Allow access*, then **Allow** on the Calendars, Reminders, Contacts and Mail popups. Turn on **Blip** in *Screen & System Audio Recording* and *Accessibility*, then click *I turned them on*.
    - **Sign in to your sites.** Blip's own browser opens. Sign in once to what your bots will use (Gmail, X, your work tools), then close it.
-   - **Put Blip on your phone.** Scan the QR code, add Blip to your Home Screen (iPhone: *Share → Add to Home Screen*) and allow notifications. Leave *full access* on so your bots work without approval cards; payments, protected files and your "Ask first" rules still ask.
+   - **Talk to Blip from your phone.** Pick one (or both):
+     - **Blip app:** scan the QR code, add Blip to your Home Screen (iPhone: *Share → Add to Home Screen*) and allow notifications.
+     - **Telegram:** in Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, give it any name you like and a username ending in `bot`, then paste the token it sends you into Blip. Scan the QR code Blip shows and tap **Start**: only your Telegram account can use the bot. Blip can give it its smiling face as the photo.
+
+     Leave *full access* on so your bots work without approval cards; payments, protected files and your "Ask first" rules still ask.
 5. **Message it from your phone.** Keep the Mac plugged in. Blip starts by itself after a restart.
 
 To keep it running through power cuts: **System Settings → Energy** (on a MacBook: **Battery → Options**) → turn on *Prevent automatic sleeping* and *Start up automatically after a power failure*.

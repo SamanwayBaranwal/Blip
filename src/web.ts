@@ -35,11 +35,12 @@ import { cloudflaredPath, newLoginLink, qrSvg, reachStatus, sendLinkEmail, setRe
 import { addRule, describeRule, inside, isSensitive } from "./permissions.js";
 import { describeSchedule, describeTrigger, fireWebhook, nextRun, removeRoutine, restoreRoutine } from "./routines.js";
 import { recentAudit, save, spendByBotToday, spentLastDays, spentToday, state } from "./store.js";
-import { saveToInbox } from "./telegram.js";
+import { saveToInbox, bot as telegramBot } from "./telegram.js";
 import { BOT_TEMPLATES, ROUTINE_TEMPLATES } from "./templates.js";
-import { transcribe } from "./voice.js";
+import { transcribe, voiceMissing } from "./voice.js";
 import { browserStatus, ensureBrowser, openBotBrowser } from "./browser.js";
 import { claudeStatus, finishClaudeLogin, openMail, openPane, restartSoon, startClaudeLogin } from "./setup.js";
+import { checkTelegramPairing, disconnectTelegram, pairingLink, startTelegramPairing, telegramConnected } from "./telegram-setup.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -145,6 +146,7 @@ function appState() {
     teach: teachStatus(),
     anywhere: { status: reachStatus().status, url: reachStatus().url ?? null, permanent: reachStatus().permanent },
     setupDone: !!state.setupDone,
+    voiceIn: !voiceMissing(), // speech-to-text is installed (Blip.app doesn't ship it yet): the mic and talk mode hide without it
     lock: lockView(),
     lastCheckIn: state.lastProactiveAt ?? null,
     nextRoutine: nextRoutine(),
@@ -364,8 +366,9 @@ export function startWeb() {
     res.json({ ok: true });
   });
   // ---- first-run setup screens: Claude sign-in without Terminal, settings panes, the bots' browser
+  const telegramName = () => { try { return telegramBot?.botInfo.username; } catch { return undefined; } }; // known once the bot has started
   api.get("/setup/status", async (_req, res) => {
-    res.json({ claude: await claudeStatus(), browser: browserStatus(), macAccess: state.macAccess ?? null, fullAccess: !!state.settings.fullAccess, setupDone: !!state.setupDone, bundled: IN_APP_BUNDLE });
+    res.json({ claude: await claudeStatus(), browser: browserStatus(), macAccess: state.macAccess ?? null, fullAccess: !!state.settings.fullAccess, setupDone: !!state.setupDone, bundled: IN_APP_BUNDLE, telegram: { connected: telegramConnected(), username: telegramName() ?? null } });
   });
   api.post("/setup/claude/start", async (_req, res) => {
     try { res.json(await startClaudeLogin()); } catch (error) { res.status(500).json({ error: (error as Error).message }); }
@@ -385,6 +388,27 @@ export function startWeb() {
     res.json({ opened: openBotBrowser(url), browser: browserStatus() });
   });
   api.post("/setup/restart", (_req, res) => void res.json({ restarting: restartSoon() }));
+  // ---- Telegram from the setup screens (BotFather token → tap Start on a one-time link → connected)
+  api.get("/setup/telegram", async (_req, res) => {
+    try {
+      const r = await checkTelegramPairing();
+      // the bot only starts with Blip, so once the owner tapped Start, restart (macOS starts Blip again at once)
+      res.json({ ...r, username: r.username ?? telegramName(), restarting: r.connected && r.owner ? restartSoon() : false });
+    } catch (error) { res.status(400).json({ error: (error as Error).message }); }
+  });
+  api.post("/setup/telegram", async (req, res) => {
+    try { res.json(await startTelegramPairing(str(req.body.token, 200), { photo: req.body.photo !== false })); } catch (error) { res.status(400).json({ error: (error as Error).message }); }
+  });
+  api.get("/setup/telegram/qr", (_req, res) => {
+    const link = pairingLink();
+    if (!link) return void res.status(404).json({ error: "Paste the BotFather token first." });
+    res.set({ "Content-Type": "image/svg+xml", "Cache-Control": "no-store" }).send(qrSvg(link));
+  });
+  api.delete("/setup/telegram", (_req, res) => {
+    if (!telegramConnected()) return void res.json({ ok: true, restarting: false });
+    disconnectTelegram();
+    res.json({ ok: true, restarting: restartSoon() });
+  });
   api.get("/thread/:id", (req, res) => {
     const id = String(req.params.id);
     if (state.groups.some((g) => g.id === id)) return void res.json({ messages: getThread(id, 200) });

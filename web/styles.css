@@ -893,5 +893,17 @@ video.mv-media { background: #000; width: auto; }
 .setup-toggle input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--text); flex: none; }
 .setup-toggle b { display: block; font-weight: 560; margin-bottom: 2px; }
 .setup-toggle span { color: var(--text-2); font-size: 13.5px; line-height: 1.4; }
-@media (max-width: 520px) { .setup-phone { grid-template-columns: 1fr; } .setup-card h1 { font-size: 26px; } }
+.setup-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.setup-choice button { text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; display: grid; gap: 3px; font: inherit; transition: border-color 0.15s, background 0.15s; }
+.setup-choice button:hover { border-color: var(--line-strong); }
+.setup-choice button.on { border-color: var(--text); background: var(--bg-elev); }
+.setup-choice b { font-weight: 560; font-size: 15px; }
+.setup-choice span { color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.setup-steps { margin: 0; padding: 0; list-style: none; counter-reset: t; display: grid; gap: 10px; }
+.setup-steps li { counter-increment: t; position: relative; padding-left: 34px; color: var(--text-2); font-size: 14.5px; line-height: 1.6; }
+.setup-steps li::before { content: counter(t); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.setup-steps b, .setup-steps a { color: var(--text); }
+.setup-card code { font-family: "Geist Mono", ui-monospace, monospace; font-size: 0.92em; padding: 1px 6px; border-radius: 6px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); }
+.setup-face img { width: 36px; height: 36px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px var(--line-strong); }
+@media (max-width: 520px) { .setup-phone, .setup-choice { grid-template-columns: 1fr; } .setup-card h1 { font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { .setup-card { animation: none; } }

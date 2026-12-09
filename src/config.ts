@@ -24,13 +24,19 @@ if (!fs.existsSync(ENV_FILE)) {
 process.loadEnvFile(ENV_FILE);
 
 /** Saves the Anthropic API key into .env and starts using it right away. */
-export function setAnthropicKey(key: string) {
+/** Saves one setting in .env (replacing its line, or adding it), and in this process's environment. */
+export function setEnv(name: string, value: string) {
   const text = fs.readFileSync(ENV_FILE, "utf8");
-  const line = `ANTHROPIC_API_KEY=${key}`;
-  const next = /^ANTHROPIC_API_KEY=.*$/m.test(text) ? text.replace(/^ANTHROPIC_API_KEY=.*$/m, line) : `${text.trimEnd()}\n${line}\n`;
+  const line = `${name}=${value}`;
+  const re = new RegExp(`^${name}=.*$`, "m");
+  const next = re.test(text) ? text.replace(re, line) : `${text.trimEnd()}\n${line}\n`;
   fs.writeFileSync(ENV_FILE, next, { mode: 0o600 });
+  process.env[name] = value;
+}
+
+export function setAnthropicKey(key: string) {
+  setEnv("ANTHROPIC_API_KEY", key);
   config.anthropicKey = key;
-  process.env.ANTHROPIC_API_KEY = key;
 }
 
 const workspace = path.join(DATA_ROOT, "workspace");

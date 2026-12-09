@@ -54,3 +54,11 @@ test("setup only opens known Settings panes, and only restarts when run as the s
   assert.equal(setup.restartSoon(), false);
   if (saved === undefined) delete process.env.XPC_SERVICE_NAME; else process.env.XPC_SERVICE_NAME = saved;
 });
+
+test("voice is only offered when speech-to-text is really installed (Blip.app doesn't ship it yet)", async () => {
+  const { voiceMissing } = await import(dist("voice"));
+  const { config } = await import(dist("config"));
+  const ready = !!bins.findBin("ffmpeg") && !!bins.findBin("whisper-cli") && fs.existsSync(config.whisperModel);
+  assert.equal(voiceMissing() === undefined, ready);
+  if (!ready) assert.match(voiceMissing(), /brew install|blip\.sh setup/);
+});

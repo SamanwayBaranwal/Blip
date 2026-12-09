@@ -1432,7 +1432,7 @@ function Composer({ bot, st, onModel, preset, clearPreset }) {
   const commands = [
     { cmd: "new", label: "Start a new chat (memory is kept)", run: () => api(bot.group ? `/groups/${bot.id}/fresh` : `/bots/${bot.id}/fresh`, { method: "POST" }).then(() => loadThread(bot.id)).then(() => toast("New chat")) },
     ...(running ? [{ cmd: "stop", label: "Stop the task in progress", run: () => api("/stop", { method: "POST", body: { botId: bot.id } }) }] : []),
-    { cmd: "talk", label: "Hands-free voice conversation", run: () => (speakText(""), setTalk(true)) },
+    ...(st?.voiceIn !== false ? [{ cmd: "talk", label: "Hands-free voice conversation", run: () => (speakText(""), setTalk(true)) }] : []),
     { cmd: "remote", label: "See and control the Mac's screen", run: () => ui.setControl(true) },
     { cmd: "skills", label: "Your skills: run, edit, record", run: () => ui.openSheet({ type: "skills" }) },
     { cmd: "teach", label: "Teach a task by doing it once on the Mac", run: () => ui.openSheet({ type: "skills" }) },
@@ -1489,8 +1489,8 @@ function Composer({ bot, st, onModel, preset, clearPreset }) {
       <div class="composer-row">
         <button class="icon-btn" onClick=${() => fileInput.current.click()} aria-label="Attach"><${I.clip} /></button>
         <input type="file" multiple hidden ref=${fileInput} onChange=${pick} />
-        <button class=${`icon-btn ${rec ? "rec" : ""}`} onPointerDown=${micDown} onPointerUp=${micUp} onPointerCancel=${micUp} onKeyDown=${(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggleMic())} onContextMenu=${(e) => e.preventDefault()} aria-label="Voice message (tap, or hold and talk)"><${I.mic} /></button>
-        <button class=${`icon-btn ${talk ? "rec" : ""}`} onClick=${() => { if (!talk) speakText(""); setTalk(!talk); }} aria-label=${talk ? "End talk mode" : "Talk mode"} title="Talk mode: a hands-free conversation"><${I.wave} /></button>
+        ${st?.voiceIn !== false ? html`<button class=${`icon-btn ${rec ? "rec" : ""}`} onPointerDown=${micDown} onPointerUp=${micUp} onPointerCancel=${micUp} onKeyDown=${(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggleMic())} onContextMenu=${(e) => e.preventDefault()} aria-label="Voice message (tap, or hold and talk)"><${I.mic} /></button>
+        <button class=${`icon-btn ${talk ? "rec" : ""}`} onClick=${() => { if (!talk) speakText(""); setTalk(!talk); }} aria-label=${talk ? "End talk mode" : "Talk mode"} title="Talk mode: a hands-free conversation"><${I.wave} /></button>` : null}
         ${bot.group ? null : html`<button class="chip btn" onClick=${onModel}>${shortModel(bot.model)}</button>`}
         <span class="spacer" />
         ${running && empty
@@ -3245,6 +3245,11 @@ function SetupFlow({ st }) {
   const [access, setAccess] = useState(null);
   const [reach, setReach] = useState(null);
   const [full, setFull] = useState(true);
+  const [via, setVia] = useState("app"); // last step: talk to Blip in the Blip app or in Telegram
+  const [tgToken, setTgToken] = useState("");
+  const [tgPhoto, setTgPhoto] = useState(true);
+  const [tgPair, setTgPair] = useState(null); // { username, link, code } while waiting for the owner's Start
+  const [tgDone, setTgDone] = useState(null); // { username, restarting }
   const load = () => api("/setup/status").then((x) => { setS(x); return x; }).catch(() => null);
   useEffect(() => void load(), []);
   const run = async (name, fn) => {
@@ -3301,7 +3306,7 @@ function SetupFlow({ st }) {
   // 4. Phone
   const loadReach = () => api("/reach").then((x) => (setReach(x), x)).catch(() => null);
   useEffect(() => {
-    if (step !== 4) return;
+    if (step !== 4 || via !== "app") return;
     let stop = false;
     (async () => {
       let r = await loadReach();
@@ -3309,7 +3314,34 @@ function SetupFlow({ st }) {
       while (!stop && r && ["starting", "needs-you"].includes(r.status)) { await new Promise((res) => setTimeout(res, 1500)); r = await loadReach(); }
     })();
     return () => { stop = true; };
-  }, [step]);
+  }, [step, via]);
+
+  // 4b. Telegram: BotFather token → one-time Start link → connected (Blip restarts so the bot comes on)
+  const connectTelegram = (e) => (e.preventDefault(), run("tg", async () => {
+    const r = await api("/setup/telegram", { method: "POST", body: { token: tgToken, photo: tgPhoto } });
+    setTgToken("");
+    if (r.already) setTgDone({ username: r.username });
+    else setTgPair(r);
+  }));
+  useEffect(() => {
+    if (!tgPair) return;
+    let stop = false;
+    (async () => {
+      while (!stop) {
+        await new Promise((res) => setTimeout(res, 2000));
+        if (stop) return;
+        const r = await api("/setup/telegram").catch((e) => (setErr(e.message), setTgPair(null), null));
+        if (!r) return;
+        if (r.connected) {
+          setTgPair(null); setTgDone({ username: r.username, restarting: r.restarting, restartByHand: !r.restarting });
+          if (r.restarting) { await new Promise((res) => setTimeout(res, 2500)); await waitForBlip(); setTgDone({ username: r.username }); }
+          await load();
+          return;
+        }
+      }
+    })();
+    return () => { stop = true; };
+  }, [tgPair]);
 
   const dots = html`<div class="setup-dots">${[1, 2, 3, 4].map((n) => html`<i class=${n < step ? "done" : n === step ? "now" : ""} />`)}</div>`;
   const nav = (ok, label = "Continue") => html`<div class="setup-nav">
@@ -3322,7 +3354,7 @@ function SetupFlow({ st }) {
     body = html`<div class="setup-hero"><${Blip} size=${96} state="idle" /></div>
       <h1>Let's get Blip ready</h1>
       <p class="setup-lede">Four quick steps, about five minutes. You only do this once.</p>
-      <ol class="setup-plan"><li>Connect Claude, Blip's brain</li><li>Let Blip use this Mac</li><li>Sign in to your sites</li><li>Put Blip on your phone</li></ol>
+      <ol class="setup-plan"><li>Connect Claude, Blip's brain</li><li>Let Blip use this Mac</li><li>Sign in to your sites</li><li>Talk to Blip from your phone: the Blip app or Telegram</li></ol>
       <div class="setup-nav"><button class="btn ghost" onClick=${skip}>I'll do it later</button><button class="btn primary" onClick=${() => setStep(1)}>Start</button></div>`;
   } else if (step === 1) {
     const c = s?.claude;
@@ -3366,17 +3398,42 @@ function SetupFlow({ st }) {
       ${errLine}${nav(true)}`;
   } else {
     const on = reach?.status === "on";
-    body = html`${dots}<h1>Put Blip on your phone</h1>
-      ${on ? html`<div class="setup-phone">
+    const tgOn = tgDone || s?.telegram?.connected;
+    const tgName = tgDone?.username || s?.telegram?.username;
+    const appBlock = on ? html`<div class="setup-phone">
           <img class="setup-qr" src="/api/reach/qr" alt="QR code" />
           <ol><li>Point your phone's camera at this code and open the link.</li><li>iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>. Android: <b>⋮</b>, then <b>Install app</b>.</li><li>Open Blip from your Home Screen and allow notifications.</li></ol>
         </div>`
       : reach?.status === "needs-you" ? html`<p class="hint">${reach.error}</p>`
-      : html`<div class="setup-ok"><${Blip} size=${26} state="working" tight /><span>Making your private link…</span></div>`}
+      : html`<div class="setup-ok"><${Blip} size=${26} state="working" tight /><span>Making your private link…</span></div>`;
+    const tgBlock = tgOn ? html`<div class="setup-ok"><${I.check} /><span>${tgDone?.restarting ? "Connected. Blip is restarting for a few seconds…" : tgDone?.restartByHand ? "Connected. Restart Blip to turn Telegram on." : html`Telegram is connected. Message ${tgName ? html`<b>@${tgName}</b>` : "your bot"} anytime.`}</span></div>`
+      : tgPair ? html`<div class="setup-phone">
+          <img class="setup-qr" src=${`/api/setup/telegram/qr?c=${tgPair.code}`} alt="QR code" />
+          <ol><li>Scan this with your phone's camera, or <a href=${tgPair.link} target="_blank" rel="noopener">open @${tgPair.username}</a>.</li><li>In Telegram, tap <b>Start</b>.</li><li>That's it. This screen updates by itself.</li></ol>
+        </div>
+        <p class="hint">Waiting for your Start… Only the Telegram account that taps it can use this bot. <button class="link-btn" onClick=${() => setTgPair(null)}>Use a different bot</button></p>`
+      : html`<ol class="setup-steps">
+          <li>In Telegram, open <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> and send <code>/newbot</code>.</li>
+          <li><b>Give it any name you like.</b> Blip, Jarvis, your own: it's the name you'll see in your chats.</li>
+          <li><b>Pick a username</b> that ends in <code>bot</code>, like <code>blip_sam_bot</code>. Taken? Try another.</li>
+          <li>BotFather sends a token that looks like <code>123456789:AAF…</code>. Copy it and paste it here.</li>
+        </ol>
+        <form class="setup-form" onSubmit=${connectTelegram}>
+          <input class="input" placeholder="Paste the token from BotFather" value=${tgToken} onInput=${(e) => setTgToken(e.target.value)} autocomplete="off" spellcheck="false" />
+          <button class="btn primary" disabled=${!tgToken.trim() || busy === "tg"}>${busy === "tg" ? "Checking…" : "Connect"}</button></form>
+        <label class="setup-toggle setup-face"><input type="checkbox" checked=${tgPhoto} onChange=${(e) => setTgPhoto(e.target.checked)} /><img src="/telegram-avatar.jpg" alt="" />
+          <span><b>Give it Blip's face</b>The smiling Blip becomes your bot's photo. Untick to keep your own.</span></label>`;
+    body = html`${dots}<h1>Talk to Blip from your phone</h1>
+      <p class="setup-lede">Pick how you'll message Blip. You can add the other one later.</p>
+      <div class="setup-choice">
+        <button class=${via === "app" ? "on" : ""} onClick=${() => (setErr(""), setVia("app"))}><b>Blip app</b><span>Recommended. Chats, approvals, the live screen: everything.</span></button>
+        <button class=${via === "telegram" ? "on" : ""} onClick=${() => (setErr(""), setVia("telegram"))}><b>Telegram</b><span>Use the Telegram you already have.${tgOn ? " Connected." : ""}</span></button>
+      </div>
+      ${via === "app" ? appBlock : tgBlock}
       <label class="setup-toggle"><input type="checkbox" checked=${full} onChange=${(e) => setFull(e.target.checked)} />
         <span><b>Let bots work without asking each time</b>Payments, private files and your own "Ask first" rules always ask.</span></label>
       ${errLine}
-      <div class="setup-nav"><button class="btn ghost" onClick=${() => setStep(3)}>Back</button><button class="btn primary" disabled=${busy === "finish"} onClick=${finish}>Done</button></div>`;
+      <div class="setup-nav"><button class="btn ghost" onClick=${() => setStep(3)}>Back</button><button class="btn primary" disabled=${busy === "finish" || !!tgPair} onClick=${finish}>Done</button></div>`;
   }
   return html`<div class="setup-flow"><div class="setup-card">${step > 0 ? html`<button class="setup-skip link-btn" onClick=${skip}>Skip setup</button>` : null}${body}</div></div>`;
 }

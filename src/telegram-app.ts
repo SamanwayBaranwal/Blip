@@ -28,20 +28,20 @@ let textCapture: ((text: string) => void) | undefined;
 
 const nameTag = (botId: string) => {
   const b = getBot(botId);
-  return b && state.bots.length > 1 ? `${b.emoji} ${b.name}: ` : "";
+  return b && state.bots.length > 1 ? `${b.name}: ` : "";
 };
 
 function renderRun(m: Msg) {
   const r = m.run!;
-  const icons: Record<string, string> = { completed: "✅", in_progress: "▶️", pending: "◻️" };
-  const plan = r.plan.map((t) => `${icons[t.status] ?? "◻️"} ${t.status === "in_progress" ? t.activeForm ?? t.content : t.content}`).join("\n");
-  const step = r.status === "waiting" ? "⏸ Waiting for you — answer the card below." : r.steps.at(-1)?.text ?? "Starting…";
-  return [`⏳ ${nameTag(m.botId)}${r.label}`, plan, step, `⏱ ${duration(Date.now() - r.startedAt)}`].filter(Boolean).join("\n\n").slice(0, 4000);
+  const icons: Record<string, string> = { completed: "✓", in_progress: "→", pending: "·" };
+  const plan = r.plan.map((t) => `${icons[t.status] ?? "·"} ${t.status === "in_progress" ? t.activeForm ?? t.content : t.content}`).join("\n");
+  const step = r.status === "waiting" ? "Waiting for you: answer the card below." : r.steps.at(-1)?.text ?? "Starting…";
+  return [`Working · ${nameTag(m.botId)}${r.label}`, plan, step, duration(Date.now() - r.startedAt)].filter(Boolean).join("\n\n").slice(0, 4000);
 }
 
 function renderCard(m: Msg) {
   const c = m.card!;
-  const icon = { approval: "🔐", draft: "📝", takeover: "🖐", suggestion: "💡", secret: "🔑", check: "⚠️" }[c.type];
+  const icon = { approval: "Needs your OK ·", draft: "Draft ·", takeover: "Your turn ·", suggestion: "Suggestion ·", secret: "Secret ·", check: "Double-check failed ·" }[c.type];
   const body = c.draft ? `To: ${c.draft.to}${c.draft.subject ? `\nSubject: ${c.draft.subject}` : ""}\n\n${c.draft.body}` : c.body;
   return `${icon} ${nameTag(m.botId)}${c.title}\n${body}${c.note ? `\n\n${c.note}` : ""}${c.answer ? `\n\n→ ${c.answer}` : ""}`.slice(0, 4096);
 }
@@ -54,7 +54,7 @@ async function mirror(m: Msg) {
     const b = getBot(m.botId);
     const foot = m.meta?.seconds !== undefined && m.meta.costUsd !== undefined ? `\n\n— ${duration(m.meta.seconds * 1000)} · $${m.meta.costUsd.toFixed(2)}` : "";
     const head = m.meta?.header ? `${m.meta.header}\n\n` : nameTag(m.botId);
-    const keyboard = m.role === "bot" && !m.meta?.error && m.meta?.costUsd !== undefined ? new InlineKeyboard().text("👍", `fb:up:${m.botId}:${m.id}`).text("👎", `fb:down:${m.botId}:${m.id}`) : undefined;
+    const keyboard = m.role === "bot" && !m.meta?.error && m.meta?.costUsd !== undefined ? new InlineKeyboard().text("Good", `fb:up:${m.botId}:${m.id}`).text("Not quite", `fb:down:${m.botId}:${m.id}`) : undefined;
     if (m.text?.trim()) mirrored.set(m.id, (await sendText(`${head}${m.text}${foot}`, { silent: b?.quiet, keyboard })) ?? 0);
     for (const f of m.files ?? []) await sendFile(path.join(config.workspace, f)).catch((e) => console.error("Telegram file failed:", e));
     if (m.meta?.voice && m.text?.trim() && !m.meta.error) {
@@ -97,7 +97,7 @@ async function mirror(m: Msg) {
         keyboard.text(b.label, `c:${m.id}:${b.value}`);
         if (i % 2 === 1) keyboard.row();
       });
-      if (c.type === "draft") keyboard.text("✏️ Edit", `edit:${m.id}`);
+      if (c.type === "draft") keyboard.text("Edit", `edit:${m.id}`);
       const sent = await bot.api.sendMessage(config.ownerId, renderCard(m), { reply_markup: keyboard });
       mirrored.set(m.id, sent.message_id);
       const latest = findMessage(m.botId, m.id);
@@ -109,7 +109,7 @@ async function mirror(m: Msg) {
       mirrored.set(m.id, -1);
       await bot.api.editMessageText(config.ownerId, tgId, renderCard(m)).catch(() => {});
     } else if (tgId > 0 && c.type === "draft") {
-      await bot.api.editMessageText(config.ownerId, tgId, renderCard(m), { reply_markup: new InlineKeyboard().text("Send", `c:${m.id}:send`).text("Discard", `c:${m.id}:discard`).text("✏️ Edit", `edit:${m.id}`) }).catch(() => {});
+      await bot.api.editMessageText(config.ownerId, tgId, renderCard(m), { reply_markup: new InlineKeyboard().text("Send", `c:${m.id}:send`).text("Discard", `c:${m.id}:discard`).text("Edit", `edit:${m.id}`) }).catch(() => {});
     }
   }
 }
@@ -124,11 +124,11 @@ export async function startTelegram() {
   });
 
   bot.command(["start", "help"], (ctx) =>
-    ctx.reply(`👋 ${activeBot().name} here. Message me anything — text, voice, photos, files.\n"@Name …" talks to a specific bot.\n\n/bots switch bot · /new fresh chat · /stop · /status · /screen\n\nEverything else (routines, skills, rules, files, live computer) is in your app.`),
+    ctx.reply(`${activeBot().name} here. Message me anything: text, voice, photos, files.\n"@Name …" talks to a specific bot.\n\n/bots switch bot · /new fresh chat · /stop · /status · /screen\n\nEverything else (routines, skills, rules, files, live computer) is in your app.`),
   );
   bot.command("bots", async (ctx) => {
     const keyboard = new InlineKeyboard();
-    state.bots.forEach((b) => keyboard.text(`${b.id === state.activeBotId ? "💬 " : ""}${b.emoji} ${b.name}`, `use:${b.id}`).row());
+    state.bots.forEach((b) => keyboard.text(`${b.name}${b.id === state.activeBotId ? " (current)" : ""}`, `use:${b.id}`).row());
     await ctx.reply("Who do you want to talk to?", { reply_markup: keyboard });
   });
   bot.command("new", async (ctx) => {
@@ -142,13 +142,13 @@ export async function startTelegram() {
   bot.command("status", async (ctx) => {
     const r = runtime();
     const cur = r.running.length ? r.running.map((x) => `${getBot(x.botId)?.name}: ${x.label}\n   ${x.step}`).join("\n") : "Idle";
-    await ctx.reply(`${cur}${r.queued.length ? `\n📥 ${r.queued.length} queued` : ""}\n💵 Today $${spentToday().toFixed(2)} of $${config.dailyBudgetUsd}`);
+    await ctx.reply(`${cur}${r.queued.length ? `\n${r.queued.length} queued` : ""}\nToday $${spentToday().toFixed(2)} of $${config.dailyBudgetUsd}`);
   });
   bot.command("screen", async (ctx) => {
     try {
-      await sendFile(await screenshotForPhone(), "🖥 Mac screen right now");
+      await sendFile(await screenshotForPhone(), "The Mac screen right now");
     } catch (error) {
-      await ctx.reply(`❌ ${(error as Error).message}`);
+      await ctx.reply(`Couldn't do that: ${(error as Error).message}`);
     }
   });
 
@@ -163,16 +163,16 @@ export async function startTelegram() {
       stateChanged();
       note = `Now talking to ${getBot(a)!.name}`;
     } else if (kind === "edit" && isPending(a!)) {
-      await ctx.reply("✏️ Send me the new text for this draft:");
+      await ctx.reply("Send me the new text for this draft:");
       textCapture = (text) => editDraft(a!, text);
     } else if (kind === "fb") {
       await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
       if (a === "up") giveFeedback(b!, c!, true);
       else {
-        await ctx.reply(`👎 What should ${getBot(b)?.name ?? "it"} do differently next time?`);
+        await ctx.reply(`What should ${getBot(b)?.name ?? "it"} do differently next time?`);
         textCapture = (text) => {
           giveFeedback(b!, c!, false, text);
-          void sendText("📝 Noted — it'll remember that.");
+          void sendText("Noted. It'll remember that.");
         };
       }
     }
@@ -196,11 +196,11 @@ export async function startTelegram() {
       saved = await downloadToInbox(media.file_id, ctx.message.voice ? "voice.ogg" : ctx.message.audio?.file_name);
       const text = await transcribe(saved);
       if (ctx.message.voice) fs.rmSync(saved, { force: true }); // a voice note isn't needed once it's text
-      if (!text) return void (await ctx.reply("🎙 I couldn't hear anything in that."));
-      await ctx.reply(`🎙 "${text}"`);
+      if (!text) return void (await ctx.reply("I couldn't hear anything in that."));
+      await ctx.reply(`Heard: "${text}"`);
       handleUserMessage(text, { voice: true, source: "telegram" });
     } catch (error) {
-      await ctx.reply(`❌ Couldn't process the voice message: ${(error as Error).message}`);
+      await ctx.reply(`Couldn't process the voice message: ${(error as Error).message}`);
     }
   });
 
@@ -215,7 +215,7 @@ export async function startTelegram() {
       const mediaType = ext === ".png" ? "image/png" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : undefined;
       handleUserMessage(m.caption ?? "", { attachments: [{ path: saved, mediaType }], source: "telegram" });
     } catch (error) {
-      await ctx.reply(`❌ Couldn't download that (bots can fetch files up to 20 MB): ${(error as Error).message}`);
+      await ctx.reply(`Couldn't download that (bots can fetch files up to 20 MB): ${(error as Error).message}`);
     }
   });
 
